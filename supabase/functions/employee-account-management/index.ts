@@ -42,6 +42,14 @@ const jsonHeaders = {
   "content-type": "application/json; charset=utf-8",
   "cache-control": "no-store",
 };
+const corsHeaders = (request: Request) => ({
+  ...jsonHeaders,
+  "access-control-allow-origin": request.headers.get("origin") || "*",
+  "access-control-allow-headers":
+    "authorization, apikey, content-type, x-client-info, x-supabase-api-version",
+  "access-control-allow-methods": "POST, OPTIONS",
+  vary: "Origin",
+});
 const respond = (
   request: Request,
   status: number,
@@ -49,13 +57,7 @@ const respond = (
 ) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: {
-      ...jsonHeaders,
-      "access-control-allow-origin": request.headers.get("origin") || "*",
-      "access-control-allow-headers":
-        "authorization, apikey, content-type, x-client-info",
-      "access-control-allow-methods": "POST, OPTIONS",
-    },
+    headers: corsHeaders(request),
   });
 
 const readBody = async (request: Request) => {
@@ -138,69 +140,20 @@ async function getAccount(
   };
 }
 
-async function getTarget(
-  actor: { employee: EmployeeRecord; role: string },
-  targetValue: unknown,
-) {
-  const targetId = String(targetValue || "");
-  if (!targetId) throw new Error("A target account is required.");
-  const { data: target, error } = await adminClient
-    .from("employee")
-    .select("employee_id, auth_user_id, username, status, role_id")
-    .eq("employee_id", targetId)
-    .maybeSingle();
-  if (error || !target || target.status !== "active")
-    throw new Error("The target account could not be found.");
-  const { data: targetRole, error: roleError } = await adminClient
-    .from("role")
-    .select("role_name")
-    .eq("role_id", target.role_id)
-    .maybeSingle();
-  if (roleError || !targetRole?.role_name)
-    throw new Error("The target role could not be verified.");
-  const role = String(targetRole.role_name).trim().toLowerCase();
-  const isSelf = target.auth_user_id === actor.employee.auth_user_id;
-  if (!isSelf && actor.role !== "owner")
-    throw new Error("Staff may only manage their own account.");
-  if (role === "owner" && !isSelf)
-    throw new Error("Owner credentials cannot be managed by another account.");
-  if (role !== "owner" && role !== "staff")
-    throw new Error("The target role is not authorized.");
-  return { employee: target as EmployeeRecord, role, isSelf };
-}
-
 async function listAccounts(
   actor: { employee: EmployeeRecord; role: string },
   authUserId: string,
 ) {
-  if (actor.role === "staff")
-    return [await getAccount(actor.employee, actor.role, authUserId)];
-  const { data, error } = await adminClient
-    .from("employee")
-    .select("employee_id, auth_user_id, username, status, role_id")
-    .eq("status", "active")
-    .order("employee_id");
-  if (error) throw new Error("Employee accounts could not be loaded.");
-  return Promise.all(
-    (data as EmployeeRecord[]).map(async (employee) => {
-      const { data: roleRecord } = await adminClient
-        .from("role")
-        .select("role_name")
-        .eq("role_id", employee.role_id)
-        .maybeSingle();
-      return getAccount(
-        employee,
-        String(roleRecord?.role_name || "")
-          .trim()
-          .toLowerCase(),
-        authUserId,
-      );
-    }),
-  );
+  return [await getAccount(actor.employee, actor.role, authUserId)];
 }
 
 async function handle(request: Request) {
-  if (request.method === "OPTIONS") return respond(request, 204, {});
+  if (request.method === "OPTIONS") {
+    return new Response(null, {
+      status: 204,
+      headers: corsHeaders(request),
+    });
+  }
   if (request.method !== "POST")
     return respond(request, 405, { error: "Method not allowed." });
   const token = request.headers
@@ -227,7 +180,14 @@ async function handle(request: Request) {
         accounts: await listAccounts(actor, authData.user.id),
       });
 
-    const target = await getTarget(actor, payload.targetEmployeeId);
+    if (
+      payload.targetEmployeeId !== undefined &&
+      String(payload.targetEmployeeId) !== String(actor.employee.employee_id)
+    )
+      return respond(request, 403, {
+        error: "You may only manage your own account.",
+      });
+    const target = { employee: actor.employee, role: actor.role };
     if (action === "update-username") {
       const username = normalizeUsername(payload.username);
       if (!USERNAME_PATTERN.test(username))
@@ -267,22 +227,11 @@ async function handle(request: Request) {
       });
     }
 
-    if (action === "change-password" || action === "reset-staff-password") {
+    if (action === "change-password") {
       if (!validPassword(payload.password))
         return respond(request, 400, {
           error:
             "Password must be at least 8 characters and contain at least one letter and one number.",
-        });
-      if (action === "change-password" && !target.isSelf)
-        return respond(request, 403, {
-          error: "You may only change your own password.",
-        });
-      if (
-        action === "reset-staff-password" &&
-        (actor.role !== "owner" || target.role !== "staff")
-      )
-        return respond(request, 403, {
-          error: "Only the Owner can reset staff passwords.",
         });
       const { data: authUser, error: authUserError } =
         await adminClient.auth.admin.getUserById(target.employee.auth_user_id);

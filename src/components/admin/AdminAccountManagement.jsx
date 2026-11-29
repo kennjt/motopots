@@ -19,7 +19,6 @@ function AccountModal({ account, mode, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const isUsername = mode === "username";
-  const isSelf = account.isCurrentUser;
 
   const submit = async (event) => {
     event.preventDefault();
@@ -44,7 +43,7 @@ function AccountModal({ account, mode, onClose, onSaved }) {
         setError("Password confirmation does not match.");
         return;
       }
-      if (isSelf && !passwords.currentPassword) {
+      if (!passwords.currentPassword) {
         setError("Enter your current password to continue.");
         return;
       }
@@ -58,12 +57,10 @@ function AccountModal({ account, mode, onClose, onSaved }) {
           body: isUsername
             ? {
                 action: "update-username",
-                targetEmployeeId: account.employee_id,
                 username: username.trim(),
               }
             : {
-                action: isSelf ? "change-password" : "reset-staff-password",
-                targetEmployeeId: account.employee_id,
+                action: "change-password",
                 currentPassword: passwords.currentPassword,
                 password: passwords.password,
               },
@@ -132,24 +129,22 @@ function AccountModal({ account, mode, onClose, onSaved }) {
             </label>
           ) : (
             <>
-              {isSelf && (
-                <label className="block text-sm font-semibold text-[#D1D1D6]">
-                  Current password
-                  <input
-                    type="password"
-                    value={passwords.currentPassword}
-                    onChange={(event) =>
-                      setPasswords((current) => ({
-                        ...current,
-                        currentPassword: event.target.value,
-                      }))
-                    }
-                    className={`${fieldClass} mt-1.5`}
-                    autoComplete="current-password"
-                    required
-                  />
-                </label>
-              )}
+              <label className="block text-sm font-semibold text-[#D1D1D6]">
+                Current password
+                <input
+                  type="password"
+                  value={passwords.currentPassword}
+                  onChange={(event) =>
+                    setPasswords((current) => ({
+                      ...current,
+                      currentPassword: event.target.value,
+                    }))
+                  }
+                  className={`${fieldClass} mt-1.5`}
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
               <label className="block text-sm font-semibold text-[#D1D1D6]">
                 New password
                 <input
@@ -246,12 +241,14 @@ export default function AdminAccountManagement() {
   }, []);
 
   useEffect(() => {
+    // The initial fetch synchronizes this component with the authenticated session.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadAccounts();
   }, [loadAccounts]);
 
   const ownAccount = useMemo(
     () =>
-      accounts.find((account) => account.isCurrentUser) || {
+      accounts[0] || {
         employee_id: employee?.employee_id,
         username: employee?.username || "",
         role,
@@ -260,8 +257,6 @@ export default function AdminAccountManagement() {
       },
     [accounts, employee, role],
   );
-  const visibleAccounts = role === "owner" ? accounts : [ownAccount];
-
   const handleSaved = (updated) => {
     setAccounts((current) =>
       current.map((account) =>
@@ -307,7 +302,7 @@ export default function AdminAccountManagement() {
         </div>
       ) : (
         <div className="space-y-3">
-          {visibleAccounts.map((account) => (
+          {[ownAccount].map((account) => (
             <article
               key={account.employee_id}
               className="rounded-2xl border border-white/[0.08] bg-[#14141b] p-5"
