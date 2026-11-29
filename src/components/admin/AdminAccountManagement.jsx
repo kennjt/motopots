@@ -269,22 +269,9 @@ export default function AdminAccountManagement() {
 
   return (
     <section className="space-y-5">
-      <div className="rounded-2xl border border-white/[0.08] bg-[#14141b] p-5">
-        <div className="flex items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E63946]/10 text-[#FF727D]">
-            <UserRound className="h-5 w-5" />
-          </span>
-          <div>
-            <h2 className="text-lg font-bold text-white">Account Management</h2>
-            <p className="mt-1 text-sm text-[#A1A1AA]">
-              Manage your employee login credentials.
-            </p>
-          </div>
-        </div>
-      </div>
       {loading ? (
         <div className="rounded-2xl border border-white/[0.08] bg-[#14141b] p-5 text-sm text-[#A1A1AA]">
-          Loading accounts...
+          Loading account...
         </div>
       ) : error ? (
         <div
