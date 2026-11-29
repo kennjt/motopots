@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { ArrowLeft, Heart } from "lucide-react";
-import { formatMoney, menuItems } from "../../data/menuData";
+import { formatMoney } from "../../data/menuData";
 import { ImageWithSkeleton } from "../common/Skeleton";
 
 export default function CustomerFavoritesPage({
@@ -10,6 +10,7 @@ export default function CustomerFavoritesPage({
   onReorder,
   onCustomize,
   onRemove,
+  catalogItems = [],
 }) {
   return (
     <section className="mx-auto max-w-4xl pb-6">
@@ -57,7 +58,12 @@ export default function CustomerFavoritesPage({
 
                 <div className="divide-y divide-white/[0.07]">
                   {items.map((item, itemIndex) => {
-                    const product = menuItems.find((menuItem) => menuItem.id === item.productId);
+                    const product = catalogItems.find(
+                      (menuItem) =>
+                        menuItem.itemId === item.menuItemId ||
+                        menuItem.legacyId === item.productId ||
+                        menuItem.id === item.productId,
+                    );
                     const unitPrice = item.finalUnitPrice ?? item.price ?? item.savedPrice ?? 0;
                     const quantity = item.quantity || 1;
                     const options = [

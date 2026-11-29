@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Routes, Route, useNavigate } from "react-router-dom";
 import AdminRoutes from "./AdminRoutes";
 import { EmployeeAuthProvider } from "./auth/EmployeeAuthProvider";
@@ -15,6 +15,7 @@ import CustomerDashboard from "./CustomerDashboard";
 import ProfileSettings from "./components/customer/profile";
 import MyOrder from "./components/orders/MyOrder";
 import AccountCreation from "./components/auth/AccountCreation";
+import { loadPublicCatalog } from "./data/catalogService";
 
 import homeHeroImage from "./assets/home-heroimg.png";
 import { ImageWithSkeleton } from "./components/common/Skeleton";
@@ -24,6 +25,38 @@ import "./App.css";
 function HomePage() {
   const navigate = useNavigate();
   const [menuSearch, setMenuSearch] = useState("");
+  const [catalogItems, setCatalogItems] = useState([]);
+  const [catalogCategories, setCatalogCategories] = useState([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState("");
+  const catalogRequestRef = useRef(0);
+
+  const loadLandingCatalog = useCallback(async () => {
+    const requestId = ++catalogRequestRef.current;
+    setCatalogLoading(true);
+    setCatalogError("");
+    try {
+      const catalog = await loadPublicCatalog();
+      if (requestId !== catalogRequestRef.current) return;
+      setCatalogItems(catalog.items);
+      setCatalogCategories(catalog.categories);
+    } catch (error) {
+      if (requestId !== catalogRequestRef.current) return;
+      setCatalogItems([]);
+      setCatalogCategories([]);
+      setCatalogError(error.message || "Unable to load the menu.");
+    } finally {
+      if (requestId === catalogRequestRef.current) setCatalogLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadLandingCatalog();
+    return () => {
+      catalogRequestRef.current += 1;
+    };
+  }, [loadLandingCatalog]);
 
   return (
     <>
@@ -111,7 +144,15 @@ function HomePage() {
             <Reveal delay={80}>
               <p className="mb-3 font-sans text-base leading-[1.55] text-[#A1A1AA]">Pick a category or search for your favorite dish.</p>
             </Reveal>
-            <Menu search={menuSearch} onSearchChange={setMenuSearch} />
+            <Menu
+              search={menuSearch}
+              onSearchChange={setMenuSearch}
+              catalogItems={catalogItems}
+              catalogCategories={catalogCategories}
+              catalogLoading={catalogLoading}
+              catalogError={catalogError}
+              onRetryCatalog={loadLandingCatalog}
+            />
           </div>
         </section>
 

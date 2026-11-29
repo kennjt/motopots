@@ -1,26 +1,6 @@
 -- Apply this migration in Supabase SQL Editor after reviewing existing customer rows.
 -- It is intentionally not executed by the frontend or by Codex.
 
--- Fail safely if existing data already has duplicate Auth links. Resolve those
--- rows before creating the uniqueness guarantee.
-do $$
-begin
-  if exists (
-    select 1
-    from public.customer
-    where auth_user_id is not null
-    group by auth_user_id
-    having count(*) > 1
-  ) then
-    raise exception 'Duplicate non-null auth_user_id values exist in public.customer';
-  end if;
-end;
-$$;
-
-create unique index if not exists customer_auth_user_id_unique
-  on public.customer (auth_user_id)
-  where auth_user_id is not null;
-
 alter table public.customer enable row level security;
 
 drop policy if exists "Customers can view own profile" on public.customer;
@@ -42,21 +22,46 @@ set search_path = public
 as $$
 declare
   matched_customer_id public.customer.customer_id%type;
+  matching_customer_count integer;
 begin
   if new.raw_user_meta_data ->> 'account_type' is distinct from 'customer' then
     return new;
   end if;
 
-  -- Link an existing imported/unlinked row before considering an insert.
-  select customer_id
-    into matched_customer_id
-    from public.customer
-   where auth_user_id is null
-     and email is not null
-     and lower(trim(email)) = lower(trim(new.email))
-   order by customer_id
-   limit 1
-   for update;
+  -- Do not link or create a customer profile until the Auth email is confirmed.
+  -- This is checked from auth.users, where email_confirmed_at is null until
+  -- Supabase completes email confirmation.
+  if new.email_confirmed_at is null then
+    return new;
+  end if;
+
+  -- Serialize profile matching for the same normalized email. This prevents
+  -- concurrent Auth triggers from both observing the same unlinked rows.
+  if new.email is not null then
+    perform pg_advisory_xact_lock(
+      hashtextextended(lower(trim(new.email)), 0)
+    );
+  end if;
+
+  -- Lock and count matching rows in one query. If the match is ambiguous,
+  -- fail closed so the Auth operation does not silently create another
+  -- customer profile; the duplicate source rows must be resolved first.
+  matching_customer_count := 0;
+  for matched_customer_id in
+    select customer_id
+      from public.customer
+     where auth_user_id is null
+       and email is not null
+       and lower(trim(email)) = lower(trim(new.email))
+     order by customer_id
+     for update
+  loop
+    matching_customer_count := matching_customer_count + 1;
+    if matching_customer_count > 1 then
+      raise exception
+        'Multiple unlinked customer profiles match the confirmed Auth email';
+    end if;
+  end loop;
 
   if matched_customer_id is not null then
     update public.customer
@@ -83,6 +88,13 @@ drop trigger if exists on_auth_user_created_customer on auth.users;
 create trigger on_auth_user_created_customer
   after insert on auth.users
   for each row execute function public.handle_new_customer();
+
+drop trigger if exists on_auth_user_confirmed_customer on auth.users;
+create trigger on_auth_user_confirmed_customer
+  after update of email_confirmed_at on auth.users
+  for each row
+  when (old.email_confirmed_at is distinct from new.email_confirmed_at)
+  execute function public.handle_new_customer();
 
 -- Customer sessions may not alter identifiers, email, username, or timestamps.
 create or replace function public.protect_customer_fields()

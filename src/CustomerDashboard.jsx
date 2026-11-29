@@ -488,26 +488,6 @@ function CustomerDashboard() {
     setFavoriteOrders((current) =>
       current.filter((order) => order.id !== favoriteId),
     );
-  const removeFavoriteItem = (favoriteId, itemIndex) => {
-    setFavoriteOrders((current) =>
-      current.flatMap((order) => {
-        if (order.id !== favoriteId) return [order];
-        const items = (order.items || []).filter(
-          (_, index) => index !== itemIndex,
-        );
-        if (!items.length) return [];
-        const total = items.reduce(
-          (sum, item) =>
-            sum +
-            (item.subtotal ??
-              (item.finalUnitPrice ?? item.price ?? item.savedPrice ?? 0) *
-                (item.quantity || 1)),
-          0,
-        );
-        return [{ ...order, items, total }];
-      }),
-    );
-  };
   const addFavoriteItemToCart = (savedItem) => {
     if (storeStatus === "closed") {
       showError(
