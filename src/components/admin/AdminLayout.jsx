@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import {
+  Link,
+  NavLink,
+  Outlet,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 import {
   LayoutDashboard,
   LogOut,
@@ -16,12 +22,42 @@ import NotificationCenter from "../common/NotificationCenter";
 import { useEmployeeAuth } from "../../auth/employeeAuthContext";
 
 const navigation = [
-  { label: "Overview", path: "/staff", icon: LayoutDashboard, roles: ["owner", "staff"] },
-  { label: "Orders", path: "/staff/orders", icon: ShoppingBag, roles: ["owner", "staff"] },
-  { label: "Inventory", path: "/staff/inventory", icon: Package, roles: ["owner", "staff"] },
-  { label: "Customer", path: "/staff/customers", icon: Users, roles: ["owner", "staff"] },
-  { label: "Expenses", path: "/staff/expenses", icon: ReceiptText, roles: ["owner"] },
-  { label: "Sales Reports", path: "/staff/sales-reports", icon: ReceiptText, roles: ["owner"] },
+  {
+    label: "Overview",
+    path: "/staff",
+    icon: LayoutDashboard,
+    roles: ["owner", "staff"],
+  },
+  {
+    label: "Orders",
+    path: "/staff/orders",
+    icon: ShoppingBag,
+    roles: ["owner", "staff"],
+  },
+  {
+    label: "Inventory",
+    path: "/staff/inventory",
+    icon: Package,
+    roles: ["owner", "staff"],
+  },
+  {
+    label: "Customer",
+    path: "/staff/customers",
+    icon: Users,
+    roles: ["owner", "staff"],
+  },
+  {
+    label: "Expenses",
+    path: "/staff/expenses",
+    icon: ReceiptText,
+    roles: ["owner"],
+  },
+  {
+    label: "Sales Reports",
+    path: "/staff/sales-reports",
+    icon: ReceiptText,
+    roles: ["owner"],
+  },
 ];
 
 export default function AdminLayout() {
@@ -46,7 +82,9 @@ export default function AdminLayout() {
   });
 
   useEffect(() => {
-    document.querySelector(".admin-main-content")?.scrollTo({ top: 0, behavior: "auto" });
+    document
+      .querySelector(".admin-main-content")
+      ?.scrollTo({ top: 0, behavior: "auto" });
   }, [location.pathname]);
 
   useEffect(() => {
@@ -76,35 +114,82 @@ export default function AdminLayout() {
           onConfirm={logout}
         />
       )}
-      {mobileNavOpen && <button type="button" aria-label="Close admin navigation" onClick={() => setMobileNavOpen(false)} className="mobile-modal-backdrop fixed inset-0 z-20 bg-black/60 lg:hidden" />}
-      <aside id="admin-navigation" className={`fixed inset-y-0 left-0 z-30 w-[248px] flex-col overflow-y-auto border-r border-white/[0.07] bg-[#111116] px-5 py-6 ${mobileNavOpen ? "flex" : "hidden"} lg:flex`}>
-        <Link to="/staff" onClick={() => setMobileNavOpen(false)} className="mb-8 inline-flex flex-col leading-none no-underline">
-          <span className="font-display text-[1.4rem] tracking-[1px] text-[#E63946] [text-shadow:2px_2px_0_#000000]">MOTOPOT&apos;S</span>
-          <span className="mt-1 self-start bg-[#22222B] px-2 py-0.5 font-display text-[0.65rem] italic text-[#F5F5F5]">FOOD HOUSE</span>
+      {mobileNavOpen && (
+        <button
+          type="button"
+          aria-label="Close admin navigation"
+          onClick={() => setMobileNavOpen(false)}
+          className="mobile-modal-backdrop fixed inset-0 z-20 bg-black/60 lg:hidden"
+        />
+      )}
+      <aside
+        id="admin-navigation"
+        className={`fixed inset-y-0 left-0 z-30 w-[248px] flex-col overflow-y-auto border-r border-white/[0.07] bg-[#111116] px-5 py-6 ${mobileNavOpen ? "flex" : "hidden"} lg:flex`}
+      >
+        <Link
+          to="/staff"
+          onClick={() => setMobileNavOpen(false)}
+          className="mb-8 inline-flex flex-col leading-none no-underline"
+        >
+          <span className="font-display text-[1.4rem] tracking-[1px] text-[#E63946] [text-shadow:2px_2px_0_#000000]">
+            MOTOPOT&apos;S
+          </span>
+          <span className="mt-1 self-start bg-[#22222B] px-2 py-0.5 font-display text-[0.65rem] italic text-[#F5F5F5]">
+            FOOD HOUSE
+          </span>
         </Link>
-        <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[#777781]">Main Navigation</p>
+        <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[#777781]">
+          Main Navigation
+        </p>
         <nav aria-label="Admin navigation" className="space-y-1">
-          {navigation.filter(({ roles }) => roles.includes(role)).map(({ label, path, icon: NavigationIcon }) => {
-            return (
-              <NavLink
-                key={path}
-                to={path}
-                end={path === "/staff"}
-                onClick={() => setMobileNavOpen(false)}
-                className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm no-underline transition ${isActive ? "bg-[#E63946]/10 font-bold text-[#FF727D]" : "font-semibold text-[#A1A1AA] hover:bg-white/[0.04] hover:text-white"}`}
-              >
-                <NavigationIcon aria-hidden="true" className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} />
-                {label}
-              </NavLink>
-            );
-          })}
+          {navigation
+            .filter(({ roles }) => roles.includes(role))
+            .map(({ label, path, icon: NavigationIcon }) => {
+              return (
+                <NavLink
+                  key={path}
+                  to={path}
+                  end={path === "/staff"}
+                  onClick={() => setMobileNavOpen(false)}
+                  className={({ isActive }) =>
+                    `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm no-underline transition ${isActive ? "bg-[#E63946]/10 font-bold text-[#FF727D]" : "font-semibold text-[#A1A1AA] hover:bg-white/[0.04] hover:text-white"}`
+                  }
+                >
+                  <NavigationIcon
+                    aria-hidden="true"
+                    className="h-[18px] w-[18px] shrink-0"
+                    strokeWidth={1.8}
+                  />
+                  {label}
+                </NavLink>
+              );
+            })}
         </nav>
         <div className="mt-auto shrink-0 space-y-1 border-t border-white/[0.08] pt-3">
-          {role === "owner" && <Link to="/staff/settings" onClick={() => setMobileNavOpen(false)} className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[#A1A1AA] no-underline transition hover:bg-white/[0.04] hover:text-white">
-            <Settings aria-hidden="true" className="h-[18px] w-[18px] shrink-0 text-[#FF727D]" />Settings
-          </Link>}
-          <button ref={logoutButtonRef} type="button" onClick={() => { setMobileNavOpen(false); setLogoutOpen(true); }} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#FF929A] transition hover:bg-[#E63946]/10">
-            <LogOut aria-hidden="true" className="h-[18px] w-[18px] shrink-0" />Logout
+          {(role === "owner" || role === "staff") && (
+            <Link
+              to="/staff/settings"
+              onClick={() => setMobileNavOpen(false)}
+              className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[#A1A1AA] no-underline transition hover:bg-white/[0.04] hover:text-white"
+            >
+              <Settings
+                aria-hidden="true"
+                className="h-[18px] w-[18px] shrink-0 text-[#FF727D]"
+              />
+              Settings
+            </Link>
+          )}
+          <button
+            ref={logoutButtonRef}
+            type="button"
+            onClick={() => {
+              setMobileNavOpen(false);
+              setLogoutOpen(true);
+            }}
+            className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[#FF929A] transition hover:bg-[#E63946]/10"
+          >
+            <LogOut aria-hidden="true" className="h-[18px] w-[18px] shrink-0" />
+            Logout
           </button>
         </div>
       </aside>
@@ -133,7 +218,10 @@ export default function AdminLayout() {
             <NotificationCenter audience="admin" manageNotices />
           </div>
         </header>
-        <div key={location.pathname} className="admin-route-content min-h-0 flex-1 px-4 py-5 pb-20 sm:px-7 lg:px-8 lg:pb-5">
+        <div
+          key={location.pathname}
+          className="admin-route-content min-h-0 flex-1 px-4 py-5 pb-20 sm:px-7 lg:px-8 lg:pb-5"
+        >
           <Outlet />
         </div>
       </div>

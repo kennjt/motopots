@@ -13,14 +13,31 @@ import AdminInventoryManagement from "./components/inventory/AdminInventoryManag
 import AdminExpenses from "./components/admin/AdminExpenses";
 import { useEmployeeAuth } from "./auth/employeeAuthContext";
 
-const ownerOnlyPaths = new Set(["expenses", "sales-reports", "performance", "operating-hours", "store-availability", "settings", "shifts", "employees", "store-information"]);
+const ownerOnlyPaths = new Set([
+  "expenses",
+  "sales-reports",
+  "performance",
+  "operating-hours",
+  "store-availability",
+  "shifts",
+  "employees",
+  "store-information",
+]);
 
 function AdminLoading() {
-  return <div className="flex min-h-screen items-center justify-center bg-[#0B0B0F] text-sm font-semibold text-[#A1A1AA]">Checking your session...</div>;
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[#0B0B0F] text-sm font-semibold text-[#A1A1AA]">
+      Checking your session...
+    </div>
+  );
 }
 
 function AccessDenied() {
-  return <div className="flex min-h-[50vh] items-center justify-center rounded-2xl border border-white/10 bg-[#15151C] p-8 text-center text-sm font-semibold text-[#A1A1AA]">You do not have permission to access this page.</div>;
+  return (
+    <div className="flex min-h-[50vh] items-center justify-center rounded-2xl border border-white/10 bg-[#15151C] p-8 text-center text-sm font-semibold text-[#A1A1AA]">
+      You do not have permission to access this page.
+    </div>
+  );
 }
 
 function ProtectedAdmin({ children }) {
@@ -39,7 +56,13 @@ function RoleGuard({ path, children }) {
 function AdminRoutes() {
   return (
     <Routes>
-      <Route element={<ProtectedAdmin><AdminLayout /></ProtectedAdmin>}>
+      <Route
+        element={
+          <ProtectedAdmin>
+            <AdminLayout />
+          </ProtectedAdmin>
+        }
+      >
         <Route index element={<AdminOverview />} />
         <Route
           path="orders"
@@ -175,55 +198,83 @@ function AdminRoutes() {
         />
         <Route
           path="performance"
-          element={<RoleGuard path="performance"><AdminDashboard embedded page="performance" /></RoleGuard>}
+          element={
+            <RoleGuard path="performance">
+              <AdminDashboard embedded page="performance" />
+            </RoleGuard>
+          }
         />
         <Route
           path="operating-hours"
           element={
-            <RoleGuard path="operating-hours"><AdminSettings
-              key="operating-hours"
-              embedded
-              initialTab="schedule"
-            /></RoleGuard>
+            <RoleGuard path="operating-hours">
+              <AdminSettings
+                key="operating-hours"
+                embedded
+                initialTab="schedule"
+              />
+            </RoleGuard>
           }
         />
         <Route
           path="store-availability"
           element={
-            <RoleGuard path="store-availability"><AdminSettings
-              key="store-availability"
-              embedded
-              initialTab="availability"
-            /></RoleGuard>
+            <RoleGuard path="store-availability">
+              <AdminSettings
+                key="store-availability"
+                embedded
+                initialTab="availability"
+              />
+            </RoleGuard>
           }
         />
         <Route
           path="settings"
           element={
-            <RoleGuard path="settings"><AdminSettings key="settings" embedded initialTab="schedule" /></RoleGuard>
+            <RoleGuard path="settings">
+              <AdminSettings key="settings" embedded initialTab="schedule" />
+            </RoleGuard>
           }
         />
         <Route
           path="shifts"
-          element={<RoleGuard path="shifts"><AdminSettings key="shifts" embedded initialTab="shifts" /></RoleGuard>}
+          element={
+            <RoleGuard path="shifts">
+              <AdminSettings key="shifts" embedded initialTab="shifts" />
+            </RoleGuard>
+          }
         />
         <Route
           path="employees"
           element={
-            <RoleGuard path="employees"><AdminSettings key="employees" embedded initialTab="shifts" /></RoleGuard>
+            <RoleGuard path="employees">
+              <AdminSettings key="employees" embedded initialTab="shifts" />
+            </RoleGuard>
           }
         />
         <Route
           path="expenses"
-          element={<RoleGuard path="expenses"><AdminExpenses /></RoleGuard>}
+          element={
+            <RoleGuard path="expenses">
+              <AdminExpenses />
+            </RoleGuard>
+          }
         />
         <Route
           path="sales-reports"
-          element={<RoleGuard path="sales-reports"><AdminDashboard embedded page="sales-reports" /></RoleGuard>}
+          element={
+            <RoleGuard path="sales-reports">
+              <AdminDashboard embedded page="sales-reports" />
+            </RoleGuard>
+          }
         />
         <Route
           path="store-information"
-          element={<RoleGuard path="store-information"><AdminSectionPage title="Store Information" /></RoleGuard>}
+          element={
+            <RoleGuard path="store-information">
+              <AdminSectionPage title="Store Information" />
+            </RoleGuard>
+          }
         />
         <Route path="profile" element={<AdminSectionPage title="Profile" />} />
         <Route path="*" element={<AdminSectionPage title="Page not found" />} />
