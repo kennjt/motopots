@@ -1,14 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  categories,
-  formatMoney,
-  getVariant,
-  loadMenuCatalog,
-  makeCartItem,
-  menuItems,
-} from "../../data/menuData";
+  getCatalogSelectionError,
+  makeCatalogCartItem,
+} from "../../data/catalogService";
 import { ImageWithSkeleton } from "../common/Skeleton";
 import Reveal from "../common/Reveal";
+
+const formatMoney = (value) => `₱${Number(value || 0).toFixed(2)}`;
 
 function Menu({
   onAddToCart,
@@ -17,6 +15,11 @@ function Menu({
   browseMode = false,
   favoriteToEdit,
   onFavoriteEditHandled,
+  catalogItems = [],
+  catalogCategories = [],
+  catalogLoading = false,
+  catalogError = "",
+  onRetryCatalog,
   search: externalSearch,
   onSearchChange,
 }) {
@@ -25,15 +28,11 @@ function Menu({
   const search = externalSearch ?? internalSearch;
   const updateSearch = onSearchChange || setInternalSearch;
   const [selectedProduct, setSelectedProduct] = useState(null);
-  const [selection, setSelection] = useState({});
-  const [catalogItems, setCatalogItems] = useState(() => [...menuItems]);
-  useEffect(() => {
-    loadMenuCatalog();
-    const syncCatalog = () => setCatalogItems([...menuItems]);
-    window.addEventListener("motopots-menu-updated", syncCatalog);
-    return () =>
-      window.removeEventListener("motopots-menu-updated", syncCatalog);
-  }, []);
+  const [selection, setSelection] = useState({ optionIds: [] });
+  const categories = useMemo(
+    () => ["All", "Promos", ...catalogCategories.map((category) => category.name)],
+    [catalogCategories],
+  );
   const filteredItems = catalogItems.filter(
     (item) =>
       item.available !== false &&
@@ -43,55 +42,52 @@ function Menu({
 
   useEffect(() => {
     if (!favoriteToEdit) return;
-    const product = menuItems.find(
-      (item) => item.id === favoriteToEdit.productId,
+    const product = catalogItems.find(
+      (item) =>
+        item.itemId === favoriteToEdit.menuItemId ||
+        item.legacyId === favoriteToEdit.productId ||
+        item.id === favoriteToEdit.productId,
     );
     if (!product) return;
     const variant =
-      product.variants.find(
-        (item) =>
-          item.label === favoriteToEdit.variant &&
-          (!favoriteToEdit.flavor || item.flavor === favoriteToEdit.flavor),
-      ) ||
+      product.variants.find((item) => item.id === favoriteToEdit.variantId) ||
       product.variants.find((item) => item.label === favoriteToEdit.variant);
     if (!variant) return;
-    const addOns = (product.addOns || [])
-      .filter((addOn) => (favoriteToEdit.addOns || []).includes(addOn.label))
-      .map((addOn) => addOn.id);
+    const addOns = favoriteToEdit.optionIds?.length
+      ? favoriteToEdit.optionIds
+      : (product.options || [])
+          .filter((option) => (favoriteToEdit.addOns || []).includes(option.label))
+          .map((option) => option.id);
     // This effect intentionally hydrates the existing customization modal from a saved order.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSelectedProduct(product);
     setSelection({
       variantId: variant.id,
-      flavor: favoriteToEdit.flavor || variant.flavor,
-      quantity: favoriteToEdit.variant || variant.label,
-      addOns,
+      optionIds: addOns,
       notes: favoriteToEdit.notes || "",
     });
     onFavoriteEditHandled?.();
-  }, [favoriteToEdit, onFavoriteEditHandled]);
+  }, [catalogItems, favoriteToEdit, onFavoriteEditHandled]);
 
   const openProduct = (product) => {
-    const first = product.variants[0];
+    const first = product.variants.find((variant) => variant.available !== false);
     setSelectedProduct(product);
     setSelection({
-      variantId: first.id,
-      flavor: product.flavors?.[0] || first.flavor,
-      quantity: product.quantities?.[0] || first.label,
-      addOns: [],
+      variantId: first?.id,
+      optionIds: [],
       notes: "",
     });
   };
-  const currentVariant =
-    selectedProduct && getVariant(selectedProduct, selection);
-  const canAdd =
-    selectedProduct &&
-    currentVariant &&
-    (!selectedProduct.flavors || selection.flavor) &&
-    (!selectedProduct.quantities || selection.quantity);
+  const currentVariant = selectedProduct?.variants.find(
+    (variant) => variant.id === selection.variantId,
+  );
+  const selectionError = selectedProduct
+    ? getCatalogSelectionError(selectedProduct, selection)
+    : null;
+  const canAdd = Boolean(selectedProduct && !selectionError);
   const submit = () => {
     if (!canAdd) return;
-    onAddToCart(makeCartItem(selectedProduct, selection));
+    onAddToCart(makeCatalogCartItem(selectedProduct, selection));
     setSelectedProduct(null);
   };
   const priceSummary = (item) => (
@@ -115,15 +111,7 @@ function Menu({
       ))}
     </div>
   );
-  const sizeOptions = selectedProduct?.quantities
-    ? selectedProduct.quantities.map((label) => ({ id: label, label }))
-    : selectedProduct?.variants.filter(
-        (variant, index, variants) =>
-          variants.findIndex(
-            (entry) =>
-              entry.label === variant.label && entry.price === variant.price,
-          ) === index,
-      ) || [];
+  const sizeOptions = selectedProduct?.variants || [];
 
   return (
     <section className="min-h-screen bg-transparent px-0 py-5 mb-20 sm:px-2">
@@ -152,7 +140,15 @@ function Menu({
             />
           </div>
         </div>
-        {filteredItems.length ? (
+        {catalogLoading ? (
+          <div className="py-20 text-center text-[#A1A1AA]">Loading menu...</div>
+        ) : catalogError ? (
+          <div className="py-20 text-center">
+            <h3 className="display-heading text-2xl text-[#F5F5F5]">Unable to load the menu</h3>
+            <p className="mt-2 text-[#A1A1AA]">{catalogError}</p>
+            <button type="button" onClick={onRetryCatalog} className="mt-5 rounded-xl bg-[#E63946] px-5 py-2.5 font-bold text-white hover:bg-[#C92D3A]">Retry</button>
+          </div>
+        ) : filteredItems.length ? (
           <div className="grid grid-cols-2 gap-x-3 gap-y-10 pt-12 sm:gap-x-6 sm:gap-y-16 sm:pt-16 lg:grid-cols-3 lg:gap-x-8 lg:gap-y-20 xl:grid-cols-4">
             {filteredItems.map((item, index) => (
               <Reveal key={item.id} className="h-full" delay={(index % 4) * 70} scale>
@@ -209,7 +205,9 @@ function Menu({
                         className="pointer-events-auto w-full rounded-xl bg-[#E63946] px-2 py-2.5 text-xs font-bold text-white transition-all hover:bg-[#C92D3A] sm:px-4 sm:py-3 sm:text-sm"
                       >
                         {Object.values(cart).some(
-                          (cartItem) => cartItem.productId === item.id,
+                           (cartItem) =>
+                             cartItem.menuItemId === item.itemId ||
+                             cartItem.productId === item.legacyId,
                         )
                           ? "Customize & Add Again"
                           : "Customize & Add"}
@@ -224,12 +222,14 @@ function Menu({
         ) : (
           <div className="py-20 text-center">
             <h3 className="display-heading text-2xl text-[#F5F5F5]">
-              No menu items found
+              {catalogItems.length ? "No menu items found" : "No menu items are available"}
             </h3>
             <p className="mt-2 text-[#A1A1AA]">
-              Try another search or select a different category.
+              {catalogItems.length
+                ? "Try another search or select a different category."
+                : "The menu is currently empty. Please check again later."}
             </p>
-            <button
+            {catalogItems.length > 0 && <button
               type="button"
               onClick={() => {
                 updateSearch("");
@@ -238,7 +238,7 @@ function Menu({
               className="mt-5 rounded-xl bg-[#E63946] px-5 py-2.5 font-bold text-white hover:bg-[#C92D3A]"
             >
               Clear Filters
-            </button>
+            </button>}
           </div>
         )}
       </div>
@@ -272,37 +272,13 @@ function Menu({
                 ×
               </button>
             </div>
-            {selectedProduct.flavors && (
+            {selectedProduct.variants.length > 1 && (
               <fieldset className="mt-5">
                 <legend className="mb-2 font-bold text-[#F5F5F5]">
-                  Flavor
-                </legend>
-                <div className="grid grid-cols-2 gap-2">
-                  {selectedProduct.flavors.map((flavor) => (
-                    <button
-                      key={flavor}
-                      type="button"
-                      onClick={() =>
-                        setSelection((current) => ({ ...current, flavor }))
-                      }
-                      className={`rounded-lg border px-3 py-2 text-left text-sm ${selection.flavor === flavor ? "border-[#E63946] bg-[#E63946]/20 text-white" : "border-white/10 bg-[#22222B] text-[#A1A1AA]"}`}
-                    >
-                      {flavor}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-            )}
-            {(selectedProduct.quantities ||
-              selectedProduct.variants.length > 1) && (
-              <fieldset className="mt-5">
-                <legend className="mb-2 font-bold text-[#F5F5F5]">
-                  {selectedProduct.quantities ? "Quantity" : "Size / serving"}
+                  Size / serving
                 </legend>
                 <div className="grid grid-cols-2 gap-2">
                   {sizeOptions.map((option) => {
-                    const variant = selectedProduct.quantities ? null : option;
-                    const value = option.label;
                     return (
                       <button
                         key={option.id}
@@ -310,17 +286,16 @@ function Menu({
                         onClick={() =>
                           setSelection((current) => ({
                             ...current,
-                            quantity: value,
-                            ...(variant ? { variantId: variant.id } : {}),
+                            variantId: option.id,
                           }))
                         }
-                        className={`rounded-lg border px-3 py-2 text-left text-sm ${selection.quantity === value && (!variant || selection.variantId === variant.id) ? "border-[#E63946] bg-[#E63946]/20 text-white" : "border-white/10 bg-[#22222B] text-[#A1A1AA]"}`}
+                        disabled={option.available === false}
+                        className={`rounded-lg border px-3 py-2 text-left text-sm ${selection.variantId === option.id ? "border-[#E63946] bg-[#E63946]/20 text-white" : "border-white/10 bg-[#22222B] text-[#A1A1AA]"}`}
                       >
-                        {value}
-                        {variant && (
+                        {option.label}
+                        {(
                           <span className="font-heading float-right font-bold">
-                            {formatMoney(variant.price)}
-                            {variant.detail ? ` (${variant.detail})` : ""}
+                            {formatMoney(option.price)}
                           </span>
                         )}
                       </button>
@@ -329,29 +304,30 @@ function Menu({
                 </div>
               </fieldset>
             )}
-            {selectedProduct.addOns && (
+            {selectedProduct.options?.length > 0 && (
               <fieldset className="mt-5">
                 <legend className="mb-2 font-bold text-[#F5F5F5]">
-                  Add-ons (+₱10.00 each)
+                  Customizations
                 </legend>
                 <div className="space-y-2">
-                  {selectedProduct.addOns.map((addOn) => {
-                    const checked = selection.addOns?.includes(addOn.id);
+                  {selectedProduct.options.map((addOn) => {
+                    const checked = selection.optionIds?.includes(addOn.id);
                     return (
                       <label
                         key={addOn.id}
                         className="flex cursor-pointer items-center justify-between rounded-lg border border-white/10 bg-[#22222B] px-3 py-2 text-sm text-[#F5F5F5]"
                       >
-                        <span>{addOn.label}</span>
+                        <span>{addOn.label}{Number(addOn.price || 0) > 0 ? ` (+${formatMoney(addOn.price)})` : ""}</span>
                         <input
                           type="checkbox"
                           checked={checked}
+                          disabled={addOn.available === false}
                           onChange={() =>
                             setSelection((current) => ({
                               ...current,
-                              addOns: checked
-                                ? current.addOns.filter((id) => id !== addOn.id)
-                                : [...current.addOns, addOn.id],
+                              optionIds: checked
+                                ? current.optionIds.filter((id) => id !== addOn.id)
+                                : [...current.optionIds, addOn.id],
                             }))
                           }
                         />
@@ -389,7 +365,12 @@ function Menu({
               <span className="font-heading text-2xl font-bold text-[#E63946]">
                 {formatMoney(
                   (currentVariant?.price || 0) +
-                    (selection.addOns || []).length * 10,
+                    (selection.optionIds || []).reduce((sum, optionId) => {
+                      const option = (selectedProduct?.options || []).find(
+                        (entry) => entry.id === optionId,
+                      );
+                      return sum + Number(option?.price || 0);
+                    }, 0),
                 )}
               </span>
             </div>

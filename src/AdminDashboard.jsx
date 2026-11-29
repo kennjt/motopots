@@ -14,6 +14,12 @@ import { ImageWithSkeleton } from "./components/common/Skeleton";
 import { showConfirm, showError, showSuccess } from "./utils/swal";
 import AdminMenuCatalog from "./components/admin/AdminMenuCatalog";
 import { useEmployeeAuth } from "./auth/employeeAuthContext";
+import {
+  loadEmployeeOrders,
+  resolveEmployeeCancellation,
+  setEmployeeOrderStatus,
+  setOrderDeliveryFee,
+} from "./data/employeeOrderService";
 
 const orderStatuses = [
   "Pending",
@@ -138,6 +144,21 @@ function getCustomerName(order) {
   return order.customer?.name || "Guest customer";
 }
 
+function getDeliveryAddress(order) {
+  const address = order.deliveryAddress;
+  if (!address) return "";
+  return address.formatted || [
+    address.houseNumber,
+    address.street,
+    address.subdivision,
+    address.barangay,
+    address.city,
+    address.province,
+    address.region,
+    address.postalCode,
+  ].filter(Boolean).join(", ");
+}
+
 function getOrderItems(order) {
   return Array.isArray(order.items) ? order.items : [];
 }
@@ -156,16 +177,6 @@ function getOrderStatusHistory(order) {
           timestamp: null,
         },
       ];
-}
-
-function getStatusChangedBy(entry) {
-      if (typeof entry.changedBy === "string" && entry.changedBy.trim()) {
-        return entry.changedBy;
-      }
-      if (typeof entry.changedBy?.name === "string" && entry.changedBy.name.trim()) {
-        return entry.changedBy.name;
-      }
-      return "Not recorded";
 }
 
 function formatStatusTimestamp(timestamp) {
@@ -196,19 +207,51 @@ function getProductPriceLabel(item) {
     : `${formatMoney(minPrice)}–${formatMoney(maxPrice)}`;
 }
 
+function mergeOrderSources(serverOrders, localOrders) {
+  const localByServerId = new Map(
+    localOrders
+      .filter((order) => order.orderId)
+      .map((order) => [String(order.orderId), order]),
+  );
+  const mergedServerIds = new Set(serverOrders.map((order) => String(order.orderId)));
+  return [
+    ...serverOrders.map((order) => {
+      const local = localByServerId.get(String(order.orderId));
+      return {
+        ...local,
+        ...order,
+        items: order.items?.length ? order.items : local?.items || [],
+        deliveryAddress: order.deliveryAddress || local?.deliveryAddress,
+        source: "supabase",
+      };
+    }),
+    ...localOrders.filter(
+      (order) => !order.orderId || !mergedServerIds.has(String(order.orderId)),
+    ),
+  ];
+}
+
 function AdminDashboard({ embedded = false, page = "overview", showPageHeading = true }) {
   const navigate = useNavigate();
   const { signOut } = useEmployeeAuth();
-  const [orders, setOrders] = useState(readOrders);
+  const [localOrders, setLocalOrders] = useState(readOrders);
+  const [serverOrders, setServerOrders] = useState([]);
+  const [serverOrderError, setServerOrderError] = useState("");
   const [today] = useState(() => new Date());
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All statuses");
   const [statusChange, setStatusChange] = useState(null);
-  const [statusChangedBy, setStatusChangedBy] = useState("");
   const [statusRemarks, setStatusRemarks] = useState("");
   const [statusChangeError, setStatusChangeError] = useState("");
+  const [savingStatus, setSavingStatus] = useState(false);
+  const [deliveryFeeDrafts, setDeliveryFeeDrafts] = useState({});
+  const [savingDeliveryFee, setSavingDeliveryFee] = useState(null);
   const [activeSection, setActiveSection] = useState("overview");
   const mainRef = useRef(null);
+  const orders = useMemo(
+    () => mergeOrderSources(serverOrders, localOrders),
+    [localOrders, serverOrders],
+  );
 
   useEffect(() => {
     const sectionIds = [
@@ -281,12 +324,24 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
   useEffect(() => {
     const syncOrders = (event) => {
       if (!event.key || event.key === ORDERS_STORAGE_KEY)
-        setOrders(readOrders());
+        setLocalOrders(readOrders());
     };
     loadMenuCatalog();
+    let mounted = true;
+    loadEmployeeOrders()
+      .then((loadedOrders) => {
+        if (!mounted) return;
+        setServerOrders(loadedOrders);
+        setServerOrderError("");
+      })
+      .catch((error) => {
+        if (!mounted) return;
+        setServerOrderError(error.message || "Orders could not be loaded.");
+      });
     window.addEventListener("storage", syncOrders);
     window.addEventListener(ORDERS_UPDATED_EVENT, syncOrders);
     return () => {
+      mounted = false;
       window.removeEventListener("storage", syncOrders);
       window.removeEventListener(ORDERS_UPDATED_EVENT, syncOrders);
     };
@@ -374,23 +429,54 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
     const order = orders.find((item) => String(item.id) === String(orderId));
     if (!order || status === getOrderStatus(order)) return;
     setStatusChange({ orderId, status });
-    setStatusChangedBy("");
     setStatusRemarks("");
     setStatusChangeError("");
   };
 
   const resolveCancellationRequest = (orderId, approved) => {
     setStatusChange({ orderId, cancellationDecision: approved });
-    setStatusChangedBy("");
     setStatusRemarks("");
     setStatusChangeError("");
   };
 
-  const saveStatusChange = (event) => {
+  const saveStatusChange = async (event) => {
     event.preventDefault();
-    const changedBy = statusChangedBy.trim();
-    if (!statusChange || !changedBy) {
-      setStatusChangeError("Enter the name of the person changing this status.");
+    if (!statusChange || savingStatus) return;
+
+    const selectedOrder = orders.find(
+      (order) => String(order.id) === String(statusChange.orderId),
+    );
+    if (selectedOrder?.orderId) {
+      setSavingStatus(true);
+      try {
+        if (statusChange.cancellationDecision !== undefined) {
+          await resolveEmployeeCancellation(
+            selectedOrder.orderId,
+            statusChange.cancellationDecision ? "approve" : "reject",
+            statusRemarks,
+          );
+        } else {
+          await setEmployeeOrderStatus(selectedOrder.orderId, statusChange.status);
+        }
+        const refreshedOrders = await loadEmployeeOrders();
+        setServerOrders(refreshedOrders);
+        setStatusChange(null);
+        showSuccess(
+          statusChange.cancellationDecision === true
+            ? "Cancellation approved"
+            : statusChange.cancellationDecision === false
+              ? "Cancellation request declined"
+              : "Order status updated",
+        );
+      } catch (error) {
+        setStatusChangeError(
+          error instanceof Error
+            ? error.message
+            : "The order status could not be saved.",
+        );
+      } finally {
+        setSavingStatus(false);
+      }
       return;
     }
 
@@ -409,7 +495,7 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
         && getOrderStatus(currentOrder) === statusChange.status
       )
     ) {
-      setOrders(currentOrders);
+      setLocalOrders(currentOrders);
       setStatusChange(null);
       showError(
         "Status change unavailable",
@@ -439,12 +525,20 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
         return;
       }
     }
+    if (
+      status === "Preparing" &&
+      currentOrder.orderType === "Delivery" &&
+      currentOrder.orderId &&
+      currentOrder.deliveryFeeConfirmed !== true
+    ) {
+      setStatusChangeError("Set and save the delivery fee before preparing this order.");
+      return;
+    }
     const updatedOrders = currentOrders.map((order) => {
       if (String(order.id) !== String(statusChange.orderId)) return order;
       const updated = {
         ...recordOrderStatus(order, status, {
           timestamp: changedAt,
-          changedBy,
           remarks: statusRemarks,
         }),
         completedAt: status === "Completed" ? changedAt : null,
@@ -468,7 +562,7 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
       );
       return;
     }
-    setOrders(updatedOrders);
+    setLocalOrders(updatedOrders);
     setStatusChange(null);
     showSuccess(
       isCancellationDecision
@@ -482,6 +576,48 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
           : "The order remains active."
         : "",
     );
+  };
+
+  const saveDeliveryFee = async (order) => {
+    if (!order.orderId) {
+      showError("Delivery fee unavailable", "This legacy order has no Supabase order ID.");
+      return;
+    }
+    const rawFee = deliveryFeeDrafts[order.id] ?? order.deliveryFee ?? 0;
+    const fee = Number(rawFee);
+    if (!Number.isFinite(fee) || fee < 0) {
+      showError("Invalid delivery fee", "Enter a nonnegative numeric delivery fee.");
+      return;
+    }
+    setSavingDeliveryFee(order.id);
+    try {
+      const result = await setOrderDeliveryFee(order.orderId, fee);
+      const currentOrders = readOrders();
+      const updatedOrders = currentOrders.map((current) =>
+        String(current.id) === String(order.id)
+          ? {
+              ...current,
+              deliveryFee: Number(result.deliveryFee),
+              total: Number(result.total),
+              deliveryFeeConfirmed: result.deliveryFeeConfirmed === true,
+            }
+          : current,
+      );
+      saveOrders(updatedOrders);
+      setLocalOrders(updatedOrders);
+      setServerOrders((current) =>
+        current.map((serverOrder) =>
+          String(serverOrder.orderId) === String(order.orderId)
+            ? { ...serverOrder, deliveryFee: Number(result.deliveryFee), total: Number(result.total), deliveryFeeConfirmed: true }
+            : serverOrder,
+        ),
+      );
+      showSuccess("Delivery fee saved", `Updated total: ${formatMoney(Number(result.total))}`);
+    } catch (error) {
+      showError("Delivery fee could not be saved", error.message || "Please try again.");
+    } finally {
+      setSavingDeliveryFee(null);
+    }
   };
 
   const logout = async (event) => {
@@ -939,6 +1075,11 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                 </label>
               </div>
             </div>
+            {serverOrderError && (
+              <p className="m-0 border-b border-amber-400/20 bg-amber-400/5 px-5 py-3 text-xs font-semibold text-amber-200 sm:px-6">
+                {serverOrderError}
+              </p>
+            )}
 
             {filteredOrders.length === 0 ? (
               <div className="px-5 py-12 text-center sm:px-6">
@@ -979,6 +1120,7 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                         <th className="px-4 py-3.5">Customer</th>
                         <th className="px-4 py-3.5">Items</th>
                         <th className="px-4 py-3.5">Total</th>
+                        <th className="px-4 py-3.5">Delivery fee</th>
                         <th className="px-4 py-3.5">Status</th>
                         {page === "order-history" && (
                           <th className="px-4 py-3.5">Status changes</th>
@@ -997,6 +1139,11 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                           </td>
                           <td className="px-4 py-4 text-[#C5C5CC]">
                             {getCustomerName(order)}
+                            {order.orderType === "Delivery" && getDeliveryAddress(order) && (
+                              <p className="mb-0 mt-1 max-w-[220px] text-[10px] text-[#85858F]">
+                                {getDeliveryAddress(order)}
+                              </p>
+                            )}
                           </td>
                           <td className="max-w-[210px] truncate px-4 py-4 text-[#9999A2]">
                             {getOrderItems(order)
@@ -1005,6 +1152,23 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                           </td>
                           <td className="px-4 py-4 font-extrabold">
                             {formatMoney(order.total)}
+                          </td>
+                          <td className="px-4 py-4">
+                            {order.orderType === "Delivery" ? (
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  value={deliveryFeeDrafts[order.id] ?? order.deliveryFee ?? 0}
+                                  onChange={(event) => setDeliveryFeeDrafts((current) => ({ ...current, [order.id]: event.target.value }))}
+                                  className="w-20 rounded-lg border border-white/[0.08] bg-[#1B1B22] px-2 py-1.5 text-[10px] text-white"
+                                  aria-label={`Delivery fee for order ${formatOrderId(order.id)}`}
+                                  disabled={!order.orderId || savingDeliveryFee === order.id}
+                                />
+                                <button type="button" onClick={() => saveDeliveryFee(order)} disabled={!order.orderId || savingDeliveryFee === order.id} className="rounded-lg bg-[#E63946]/15 px-2 py-1.5 text-[10px] font-bold text-[#FF8A93] disabled:opacity-50">Save</button>
+                              </div>
+                            ) : "—"}
                           </td>
                           <td className="px-4 py-4">
                             <span
@@ -1027,9 +1191,6 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                                         <time className="ml-1 text-[#85858F]">
                                           {formatStatusTimestamp(entry.timestamp) || "Time not recorded"}
                                         </time>
-                                      </p>
-                                      <p className="mb-0 mt-0.5 text-[#85858F]">
-                                        By: {getStatusChangedBy(entry)}
                                       </p>
                                       {entry.remarks && (
                                         <p className="mb-0 mt-0.5 whitespace-pre-wrap text-[#A1A1AA]">
@@ -1090,11 +1251,32 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                           <p className="mb-0 mt-1 text-[11px] text-[#85858F]">
                             {getCustomerName(order)}
                           </p>
+                          {order.orderType === "Delivery" && getDeliveryAddress(order) && (
+                            <p className="mb-0 mt-1 text-[10px] text-[#85858F]">
+                              {getDeliveryAddress(order)}
+                            </p>
+                          )}
                         </div>
                         <span className="text-xs font-extrabold text-[#FF8A93]">
                           {formatMoney(order.total)}
                         </span>
                       </div>
+                      {order.orderType === "Delivery" && (
+                        <div className="mb-3 flex items-center gap-2 border-t border-white/[0.06] pt-3 text-[10px]">
+                          <label className="font-bold text-[#85858F]" htmlFor={`delivery-fee-${order.id}`}>Delivery fee</label>
+                          <input
+                            id={`delivery-fee-${order.id}`}
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={deliveryFeeDrafts[order.id] ?? order.deliveryFee ?? 0}
+                            onChange={(event) => setDeliveryFeeDrafts((current) => ({ ...current, [order.id]: event.target.value }))}
+                            className="w-24 rounded-lg border border-white/[0.08] bg-[#141419] px-2 py-1.5 text-white"
+                            disabled={!order.orderId || savingDeliveryFee === order.id}
+                          />
+                          <button type="button" onClick={() => saveDeliveryFee(order)} disabled={!order.orderId || savingDeliveryFee === order.id} className="rounded-lg bg-[#E63946]/15 px-2.5 py-1.5 font-bold text-[#FF8A93] disabled:opacity-50">Save</button>
+                        </div>
+                      )}
                       <p className="mb-3 mt-3 text-[11px] text-[#9999A2]">
                         {getOrderItems(order)
                           .map((item) => `${item.name} × ${item.quantity}`)
@@ -1117,9 +1299,6 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                                     <time className="ml-1 text-[#85858F]">
                                       {formatStatusTimestamp(entry.timestamp) || "Time not recorded"}
                                     </time>
-                                  </p>
-                                  <p className="mb-0 mt-0.5 text-[#85858F]">
-                                    By: {getStatusChangedBy(entry)}
                                   </p>
                                   {entry.remarks && (
                                     <p className="mb-0 mt-0.5 whitespace-pre-wrap text-[#A1A1AA]">
@@ -1200,21 +1379,6 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
             </p>
             <form onSubmit={saveStatusChange} className="mt-4 space-y-3">
               <label className="block text-xs font-bold text-[#A1A1AA]">
-                Changed by
-                <input
-                  autoFocus
-                  value={statusChangedBy}
-                  onChange={(event) => setStatusChangedBy(event.target.value)}
-                  className="mt-1 block w-full rounded-lg border border-white/10 bg-[#22222B] px-3 py-2.5 text-sm text-[#F5F5F5] outline-none focus:border-[#E63946]/60"
-                  maxLength="120"
-                  placeholder="Enter your name"
-                  required
-                />
-                <span className="mt-1 block font-normal text-[#777781]">
-                  Enter the name of the person making this change.
-                </span>
-              </label>
-              <label className="block text-xs font-bold text-[#A1A1AA]">
                 Remarks <span className="font-normal text-[#777781]">(optional)</span>
                 <textarea
                   value={statusRemarks}
@@ -1239,13 +1403,14 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                 </button>
                 <button
                   type="submit"
+                  disabled={savingStatus}
                   className="rounded-lg bg-[#E63946] px-4 py-2.5 text-sm font-extrabold text-white"
                 >
                   {statusChange.cancellationDecision === true
                     ? "Approve cancellation"
                     : statusChange.cancellationDecision === false
                       ? "Decline request"
-                      : "Save status change"}
+                      : savingStatus ? "Saving…" : "Save status change"}
                 </button>
               </div>
             </form>

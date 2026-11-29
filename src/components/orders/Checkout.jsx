@@ -21,8 +21,10 @@ import {
   showSuccess,
   showWarning,
 } from "../../utils/swal";
+import { hasReusableOrderSubmissionProof } from "../../data/orderSubmissionService";
 
 const emptyCustomer = { name: "", phone: "", email: "" };
+const PAYMENT_PROOF_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const isSipocotAddress = (address) =>
   String(address?.province || "").trim().toLowerCase() === "camarines sur" &&
   String(address?.city || "").trim().toLowerCase() === "sipocot";
@@ -42,41 +44,6 @@ const readCustomer = () => {
     return emptyCustomer;
   }
 };
-
-function SearchableLocationField({
-  id,
-  label,
-  value,
-  options,
-  onSelect,
-  disabled = false,
-  required = true,
-}) {
-  return (
-    <label className="text-sm font-bold text-[#F5F5F5]">
-      {label}
-      <input
-        list={id}
-        value={value || ""}
-        onChange={(event) =>
-          onSelect(
-            options.find((option) => option.name === event.target.value) ||
-              null,
-          )
-        }
-        disabled={disabled}
-        required={required}
-        placeholder={`Search ${label.toLowerCase()}`}
-        className={`mt-1.5 ${inputClass} disabled:cursor-not-allowed disabled:opacity-50`}
-      />
-      <datalist id={id}>
-        {options.map((option) => (
-          <option key={option.code} value={option.name} />
-        ))}
-      </datalist>
-    </label>
-  );
-}
 
 function Checkout({
   cartItems,
@@ -383,7 +350,7 @@ function Checkout({
       setProof(null);
       return;
     }
-    if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) {
+    if (!PAYMENT_PROOF_TYPES.has(file.type.toLowerCase()) || file.size > 5 * 1024 * 1024) {
       setError("Payment proof must be an image smaller than 5 MB.");
       showError("Invalid payment proof", "Upload an image smaller than 5 MB.");
       setProof(null);
@@ -392,23 +359,9 @@ function Checkout({
     setError("");
     setProof(file);
   };
-  const readProof = () =>
-    new Promise((resolve) => {
-      if (!proof) return resolve(null);
-      const reader = new FileReader();
-      reader.onload = () =>
-        resolve({
-          name: proof.name,
-          type: proof.type,
-          size: proof.size,
-          dataUrl: reader.result,
-        });
-      reader.onerror = () =>
-        resolve({ name: proof.name, type: proof.type, size: proof.size });
-      reader.readAsDataURL(proof);
-    });
   const submit = async (event) => {
     event.preventDefault();
+    if (submitting) return;
     if (!storeOpen) {
       setError("Sorry, we're currently closed and not accepting orders.");
       showWarning(
@@ -458,7 +411,8 @@ function Checkout({
     }
     if (
       paymentMethod === "GCash" &&
-      (!/^[A-Za-z0-9-]{6,40}$/.test(referenceNumber.trim()) || !proof)
+      (!/^[A-Za-z0-9-]{6,40}$/.test(referenceNumber.trim()) ||
+        (!proof && !hasReusableOrderSubmissionProof(cartItems)))
     ) {
       setError(
         "Enter a valid GCash reference number and upload payment proof.",
@@ -470,18 +424,22 @@ function Checkout({
       return;
     }
     setError("");
-    await onSubmit({
-      customer,
-      orderType,
-      paymentMethod,
-      cashReceived: paymentMethod === "Cash" ? cashValue : null,
-      change: paymentMethod === "Cash" ? change : null,
-      referenceNumber: paymentMethod === "GCash" ? referenceNumber.trim() : "",
-      proof: paymentMethod === "GCash" ? await readProof() : null,
-      deliveryAddressId: orderType === "Delivery" ? selectedAddress.id : null,
-      deliveryAddress: orderType === "Delivery" ? { ...selectedAddress } : null,
-    });
-    showSuccess("Order placed successfully", "Your order has been submitted.");
+    try {
+      await onSubmit({
+        customer,
+        orderType,
+        paymentMethod,
+        cashReceived: paymentMethod === "Cash" ? cashValue : null,
+        change: paymentMethod === "Cash" ? change : null,
+        referenceNumber: paymentMethod === "GCash" ? referenceNumber.trim() : "",
+        proof: paymentMethod === "GCash" ? proof : null,
+        deliveryAddressId: orderType === "Delivery" ? selectedAddress.id : null,
+        deliveryAddress: orderType === "Delivery" ? { ...selectedAddress } : null,
+      });
+      showSuccess("Order placed successfully", "Your order has been submitted.");
+    } catch (submissionError) {
+      setError(submissionError?.message || "The order could not be submitted. Please try again.");
+    }
   };
 
   if (!cartItems.length)
@@ -762,7 +720,7 @@ function Checkout({
                   <input
                     className="mt-1.5 block w-full rounded-xl border border-white/10 bg-[#22222B] px-4 py-3 text-sm text-[#A1A1AA] file:mr-3 file:rounded-lg file:border-0 file:bg-[#E63946] file:px-3 file:py-2 file:font-bold file:text-white"
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp"
                     onChange={handleProof}
                     required
                   />

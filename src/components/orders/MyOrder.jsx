@@ -10,6 +10,15 @@ import {
   saveOrders,
 } from "../../data/orderStorage";
 import { showConfirm, showError, showSuccess } from "../../utils/swal";
+import { uploadPaymentProof } from "../../data/paymentProofStorage";
+import {
+  clearGcashPaymentRetryAttempt,
+  getOrCreateGcashPaymentRetryAttempt,
+  loadCustomerOrders,
+  requestCustomerOrderCancellation,
+  retryCustomerGcashPayment,
+  setGcashPaymentRetryProofPath,
+} from "../../data/orderSubmissionService";
 
 const money = formatMoney;
 
@@ -34,40 +43,182 @@ const paymentStyles = {
 const getOrderStatus = (order) => String(order.orderStatus || order.status || "Pending").trim();
 const isCancellableStatus = (status) => ["pending", "pending confirmation"].includes(String(status).trim().toLowerCase());
 
-function MyOrder({ modal = false, onClose }) {
-  const [orders, setOrders] = useState(readOrders);
+function MyOrder({ modal = false, onClose, orders: providedOrders, onOrdersChanged }) {
+  const [orders, setOrders] = useState(providedOrders || readOrders);
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancellationRemarks, setCancellationRemarks] = useState("");
   const [requestingCancellationOrderId, setRequestingCancellationOrderId] = useState(null);
+  const [retryTarget, setRetryTarget] = useState(null);
+  const [retryAttempt, setRetryAttempt] = useState(null);
+  const [retryReference, setRetryReference] = useState("");
+  const [retryProof, setRetryProof] = useState(null);
+  const [retryingOrderId, setRetryingOrderId] = useState(null);
 
   useEffect(() => {
-    const syncOrders = () => setOrders(readOrders());
+    let active = true;
+    const syncOrders = async () => {
+      const localOrders = providedOrders || readOrders();
+      if (providedOrders) {
+        setOrders(providedOrders);
+        return;
+      }
+      try {
+        const serverOrders = await loadCustomerOrders();
+        if (!active) return;
+        const serverIds = new Set(serverOrders.map((order) => String(order.orderId)));
+        setOrders([
+          ...serverOrders,
+          ...localOrders.filter((order) => !order.orderId || !serverIds.has(String(order.orderId))),
+        ]);
+      } catch {
+        if (active) setOrders(localOrders);
+      }
+    };
+    syncOrders();
     window.addEventListener("storage", syncOrders);
     window.addEventListener(ORDERS_UPDATED_EVENT, syncOrders);
     window.addEventListener("focus", syncOrders);
     return () => {
+      active = false;
       window.removeEventListener("storage", syncOrders);
       window.removeEventListener(ORDERS_UPDATED_EVENT, syncOrders);
       window.removeEventListener("focus", syncOrders);
     };
-  }, []);
+  }, [providedOrders]);
 
-  const canCancel = (order) => isCancellableStatus(getOrderStatus(order));
+  const canCancel = (order) =>
+    isCancellableStatus(getOrderStatus(order)) &&
+    order.cancellationRequestStatus !== "Pending" &&
+    (!String(order.source || "").startsWith("supabase") || Boolean(order.orderId));
+
+  const canRetryGcashPayment = (order) =>
+    Boolean(
+      order.orderId &&
+      String(order.source || "").startsWith("supabase") &&
+      order.paymentMethod === "GCash" &&
+      order.paymentStatus === "Rejected",
+    );
+
+  const openGcashRetry = (order) => {
+    const attempt = getOrCreateGcashPaymentRetryAttempt(order.orderId);
+    setRetryTarget(order);
+    setRetryAttempt(attempt);
+    setRetryReference("");
+    setRetryProof(null);
+  };
+
+  const closeGcashRetry = (force = false) => {
+    if (retryingOrderId && !force) return;
+    setRetryTarget(null);
+    setRetryAttempt(null);
+    setRetryReference("");
+    setRetryProof(null);
+  };
+
+  const handleRetryProof = (event) => {
+    const file = event.target.files?.[0] || null;
+    setRetryProof(file);
+    if (file && retryAttempt) {
+      setRetryAttempt({ ...retryAttempt, proofPath: null });
+      setGcashPaymentRetryProofPath(retryAttempt, null);
+    }
+  };
+
+  const retryGcashPayment = async () => {
+    if (!retryTarget || retryingOrderId) return;
+    if (!retryReference.trim()) {
+      showError("Reference number required", "Enter your new GCash reference number.");
+      return;
+    }
+    const attempt = retryAttempt || getOrCreateGcashPaymentRetryAttempt(retryTarget.orderId);
+    if (!attempt) {
+      showError("Retry unavailable", "This payment retry could not be initialized. Please try again.");
+      return;
+    }
+    setRetryingOrderId(retryTarget.orderId);
+    try {
+      let proofPath = attempt.proofPath || null;
+      if (retryProof) {
+        proofPath = await uploadPaymentProof(retryProof);
+        setGcashPaymentRetryProofPath(attempt, proofPath);
+        setRetryAttempt({ ...attempt, proofPath });
+      }
+      if (!proofPath) {
+        throw new Error("Upload a replacement GCash payment proof before retrying.");
+      }
+      await retryCustomerGcashPayment({
+        orderId: retryTarget.orderId,
+        idempotencyKey: attempt.key,
+        referenceNumber: retryReference.trim(),
+        paymentProofPath: proofPath,
+      });
+    } catch (error) {
+      showError(
+        "GCash retry failed",
+        error instanceof Error ? error.message : "The GCash payment retry could not be submitted.",
+      );
+      return;
+    }
+    try {
+      const serverOrders = await loadCustomerOrders();
+      const currentOrders = readOrders();
+      const serverIds = new Set(serverOrders.map((order) => String(order.orderId)));
+      const mergedOrders = [
+        ...serverOrders,
+        ...currentOrders.filter((order) => !order.orderId || !serverIds.has(String(order.orderId))),
+      ];
+      setOrders(mergedOrders);
+      onOrdersChanged?.(serverOrders);
+      clearGcashPaymentRetryAttempt(attempt);
+      closeGcashRetry(true);
+      showSuccess("GCash retry submitted", "Your new payment proof is pending staff verification.");
+    } catch {
+      clearGcashPaymentRetryAttempt(attempt);
+      closeGcashRetry(true);
+      showSuccess("GCash retry submitted", "Your payment was submitted, but the order status could not be refreshed. Please reopen My Orders shortly.");
+    } finally {
+      setRetryingOrderId(null);
+    }
+  };
 
   const cancelOrder = async () => {
     if (!cancelTarget || requestingCancellationOrderId) return;
     const confirmation = await showConfirm({ title: "Request order cancellation?", text: "Your order will not be cancelled until an admin reviews and approves your request.", confirmText: "Send request", cancelText: "Keep order" });
     if (!confirmation.isConfirmed) return;
     const currentOrders = readOrders();
-    const currentOrder = currentOrders.find((order) => String(order.id) === String(cancelTarget.id));
+    const currentOrder = orders.find((order) => String(order.id) === String(cancelTarget.id));
     if (!currentOrder || !canCancel(currentOrder)) {
-      setOrders(currentOrders);
+      setOrders(providedOrders || currentOrders);
       setCancelTarget(null);
       setCancellationRemarks("");
       showError("Order cannot be cancelled", "This order can no longer be cancelled.");
       return;
     }
     setRequestingCancellationOrderId(currentOrder.id);
+    if (currentOrder.orderId) {
+      try {
+        await requestCustomerOrderCancellation(currentOrder.orderId, cancellationRemarks);
+        const serverOrders = await loadCustomerOrders();
+        const serverIds = new Set(serverOrders.map((order) => String(order.orderId)));
+        const mergedOrders = [
+          ...serverOrders,
+          ...currentOrders.filter((order) => !order.orderId || !serverIds.has(String(order.orderId))),
+        ];
+        setOrders(mergedOrders);
+        onOrdersChanged?.(serverOrders);
+        setCancelTarget(null);
+        setCancellationRemarks("");
+        showSuccess("Cancellation request submitted", "An admin must approve the request before this order is cancelled.");
+      } catch (error) {
+        showError(
+          "Cancellation request failed",
+          error instanceof Error ? error.message : "The cancellation request could not be saved.",
+        );
+      } finally {
+        setRequestingCancellationOrderId(null);
+      }
+      return;
+    }
     const requestedAt = new Date().toISOString();
     const updatedOrders = currentOrders.map((order) => String(order.id) === String(currentOrder.id)
       ? {
@@ -116,6 +267,44 @@ function MyOrder({ modal = false, onClose }) {
     </div>
   );
 
+  const retryDialog = retryTarget && (
+    <div className="mobile-modal-backdrop fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" role="presentation">
+      <section role="dialog" aria-modal="true" aria-labelledby="retry-gcash-title" className="w-full max-w-md rounded-2xl border border-white/10 bg-[#15151C] p-6 shadow-2xl shadow-black/40">
+        <h2 id="retry-gcash-title" className="text-xl font-extrabold text-[#F5F5F5]">Retry GCash Payment</h2>
+        <p className="mt-2 text-sm leading-relaxed text-[#A1A1AA]">Your previous GCash attempt was rejected. Submit a new reference number and replacement proof for staff verification.</p>
+        <label className="mt-4 block text-xs font-bold text-[#A1A1AA]">
+          New GCash reference number
+          <input
+            value={retryReference}
+            onChange={(event) => setRetryReference(event.target.value)}
+            maxLength="40"
+            className="mt-1 block w-full rounded-lg border border-white/10 bg-[#22222B] px-3 py-2.5 text-sm text-[#F5F5F5] outline-none focus:border-[#E63946]/60"
+          />
+        </label>
+        <label className="mt-4 block text-xs font-bold text-[#A1A1AA]">
+          Replacement payment proof
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={handleRetryProof}
+            className="mt-1 block w-full rounded-lg border border-white/10 bg-[#22222B] px-3 py-2 text-sm text-[#F5F5F5] file:mr-3 file:rounded-md file:border-0 file:bg-[#E63946] file:px-3 file:py-2 file:text-xs file:font-bold file:text-white"
+          />
+        </label>
+        <p className="mt-2 text-xs text-[#777781]">
+          {retryProof
+            ? `Selected: ${retryProof.name}`
+            : retryAttempt?.proofPath
+              ? "A previously uploaded proof will be reused if this retry is resumed."
+              : "JPEG, PNG, or WebP up to 5 MB."}
+        </p>
+        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" onClick={closeGcashRetry} disabled={Boolean(retryingOrderId)} className="rounded-xl border border-white/10 px-4 py-2.5 text-sm font-bold text-[#F5F5F5] transition hover:bg-[#22222B] disabled:cursor-not-allowed disabled:opacity-60">Cancel</button>
+          <button type="button" onClick={retryGcashPayment} disabled={Boolean(retryingOrderId)} className="rounded-xl bg-[#E63946] px-4 py-2.5 text-sm font-extrabold text-white transition hover:bg-[#C92D3A] disabled:cursor-not-allowed disabled:opacity-60">{retryingOrderId ? "Submitting…" : "Submit Retry"}</button>
+        </div>
+      </section>
+    </div>
+  );
+
   const orderContent = (
     <main className="mx-auto w-full max-w-4xl px-5 py-10">
         <div className="mb-8 text-center">
@@ -149,6 +338,7 @@ function MyOrder({ modal = false, onClose }) {
                     <div className="flex flex-wrap items-center justify-end gap-2">
                       <span className={`rounded-full px-3 py-1 text-sm font-bold ${statusStyles[status] || statusStyles.Pending}`}>{status}</span>
                       {canCancel(order) && <button type="button" onClick={() => { setCancellationRemarks(""); setCancelTarget(order); }} disabled={requestingCancellationOrderId === order.id} className="rounded-lg border border-red-400/30 px-3 py-1.5 text-xs font-extrabold text-red-300 transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50">{requestingCancellationOrderId === order.id ? "Sending request…" : "Request Cancellation"}</button>}
+                      {canRetryGcashPayment(order) && <button type="button" onClick={() => openGcashRetry(order)} disabled={retryingOrderId === order.orderId} className="rounded-lg border border-yellow-400/30 px-3 py-1.5 text-xs font-extrabold text-yellow-200 transition hover:bg-yellow-500/10 disabled:cursor-not-allowed disabled:opacity-50">Retry GCash Payment</button>}
                     </div>
                   </div>
                   {status === "Cancellation Requested" && <p className="mt-3 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-200">Cancellation requested. Waiting for admin approval.</p>}
@@ -172,7 +362,7 @@ function MyOrder({ modal = false, onClose }) {
                     ))}
                   </div>
                   <div className="mt-5 flex justify-between border-t border-white/10 pt-4 text-lg font-extrabold text-[#F5F5F5]">
-                    <span>Total</span>
+                    <span>{order.orderType === "Delivery" ? `Subtotal ${money(order.subtotal || 0)} + Delivery ${money(order.deliveryFee || 0)}` : "Total"}</span>
                     <span className="font-heading font-bold text-[#E63946]">{money(order.total)}</span>
                   </div>
                 </article>
@@ -215,6 +405,7 @@ function MyOrder({ modal = false, onClose }) {
           </header>
           {orderContent}
           {cancelDialog}
+          {retryDialog}
         </section>
       </div>
     );
@@ -225,6 +416,7 @@ function MyOrder({ modal = false, onClose }) {
       <CustomerNavbar />
       {orderContent}
       {cancelDialog}
+      {retryDialog}
     </div>
   );
 }

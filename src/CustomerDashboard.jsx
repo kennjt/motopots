@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import Menu from "./components/menu/menu";
 import CustomerNavbar from "./components/customer/customernavbar";
@@ -9,17 +9,29 @@ import ProfileSettings from "./components/customer/profile";
 import Checkout from "./components/orders/Checkout";
 import FAQ from "./components/landing/faq";
 import Footer from "./components/common/footer";
-import { formatMoney, makeCartItem, menuItems } from "./data/menuData";
+import { formatMoney } from "./data/menuData";
+import {
+  loadPublicCatalog,
+  makeCatalogCartItem,
+} from "./data/catalogService";
 import { readStoreStatus, readSchedule } from "./data/adminSettingsStorage";
 import {
   ORDERS_STORAGE_KEY,
   ORDERS_UPDATED_EVENT,
-  createOrderId,
   formatOrderId,
   readOrders,
   recordOrderStatus,
   saveOrders,
 } from "./data/orderStorage";
+import { uploadPaymentProof } from "./data/paymentProofStorage";
+import {
+  clearOrderSubmissionProofPath,
+  clearOrderSubmissionAttempt,
+  getOrCreateOrderSubmissionAttempt,
+  loadCustomerOrders,
+  setOrderSubmissionProofPath,
+  submitCustomerOrder,
+} from "./data/orderSubmissionService";
 import homeHeroImage from "./assets/home-heroimg.png";
 import { ImageWithSkeleton } from "./components/common/Skeleton";
 import Reveal from "./components/common/Reveal";
@@ -57,6 +69,26 @@ const savedOrderSignature = (order) =>
       quantity: item.quantity,
     })),
   });
+
+function mergeCustomerOrderSources(serverOrders, localOrders) {
+  const localByServerId = new Map(
+    localOrders.filter((order) => order.orderId).map((order) => [String(order.orderId), order]),
+  );
+  const serverIds = new Set(serverOrders.map((order) => String(order.orderId)));
+  return [
+    ...serverOrders.map((order) => {
+      const local = localByServerId.get(String(order.orderId));
+      return {
+        ...local,
+        ...order,
+        items: order.items?.length ? order.items : local?.items || [],
+        deliveryAddress: local?.deliveryAddress || order.deliveryAddress,
+        source: "supabase",
+      };
+    }),
+    ...localOrders.filter((order) => !order.orderId || !serverIds.has(String(order.orderId))),
+  ];
+}
 
 const toMinutes = (time) => {
   const [hours, minutes] = String(time || "")
@@ -166,6 +198,7 @@ function CustomerDashboard() {
   const [showProfile, setShowProfile] = useState(false);
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [confirmationOrder, setConfirmationOrder] = useState(null);
+  const orderSubmissionRef = useRef({ key: null, proof: null, proofPath: null });
   const [favoriteOrders, setFavoriteOrders] = useState(readFavoriteOrders);
   const [favoriteName, setFavoriteName] = useState("");
   const [favoriteNotice, setFavoriteNotice] = useState("");
@@ -174,10 +207,64 @@ function CustomerDashboard() {
   const [storeStatus, setStoreStatus] = useState("closed");
   const closedPopupShownRef = useRef(false);
   const [nextOpening, setNextOpening] = useState("");
+  const [catalogItems, setCatalogItems] = useState([]);
+  const [catalogCategories, setCatalogCategories] = useState([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState("");
+  const catalogRequestRef = useRef(0);
   const [cart, setCart] = useState(() =>
     JSON.parse(localStorage.getItem("motopots-cart") || "{}"),
   );
-  const [orders, setOrders] = useState(readOrders);
+  const [localOrders, setLocalOrders] = useState(readOrders);
+  const [serverOrders, setServerOrders] = useState([]);
+  const customerOrderRequestRef = useRef(0);
+  const orders = useMemo(
+    () => mergeCustomerOrderSources(serverOrders, localOrders),
+    [localOrders, serverOrders],
+  );
+  const loadCustomerOrderHistory = useCallback(async () => {
+    const requestId = ++customerOrderRequestRef.current;
+    try {
+      const loadedOrders = await loadCustomerOrders();
+      if (requestId === customerOrderRequestRef.current) setServerOrders(loadedOrders);
+    } catch (error) {
+      if (requestId === customerOrderRequestRef.current) {
+        console.error("Unable to load customer orders.", error);
+      }
+    }
+  }, []);
+  const loadCustomerCatalog = useCallback(async () => {
+    const requestId = ++catalogRequestRef.current;
+    setCatalogLoading(true);
+    setCatalogError("");
+    try {
+      const catalog = await loadPublicCatalog();
+      if (requestId !== catalogRequestRef.current) return;
+      setCatalogItems(catalog.items);
+      setCatalogCategories(catalog.categories);
+    } catch (error) {
+      if (requestId !== catalogRequestRef.current) return;
+      setCatalogItems([]);
+      setCatalogCategories([]);
+      setCatalogError(error.message || "Unable to load the menu.");
+    } finally {
+      if (requestId === catalogRequestRef.current) setCatalogLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadCustomerOrderHistory();
+    return () => {
+      customerOrderRequestRef.current += 1;
+    };
+  }, [loadCustomerOrderHistory, showOrders]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadCustomerCatalog();
+    return () => {
+      catalogRequestRef.current += 1;
+    };
+  }, [loadCustomerCatalog]);
   useEffect(() => {
     if (location.pathname !== "/customer/order" && !isMenuPage)
       return undefined;
@@ -255,7 +342,7 @@ function CustomerDashboard() {
   useEffect(() => {
     const syncOrders = (event) => {
       if (!event.key || event.key === ORDERS_STORAGE_KEY)
-        setOrders(readOrders());
+        setLocalOrders(readOrders());
     };
     window.addEventListener("storage", syncOrders);
     window.addEventListener(ORDERS_UPDATED_EVENT, syncOrders);
@@ -288,27 +375,42 @@ function CustomerDashboard() {
     }));
     showSuccess("Added to cart successfully", item.name);
   };
+  const editCartItem = (savedItem) => {
+    const resolved = resolveFavoriteItem(savedItem);
+    if (resolved.error) {
+      showError("Unable to edit item", resolved.error);
+      return;
+    }
+    setFavoriteToEdit(savedItem);
+    setActiveSection("menu");
+    navigate("/customer/menu");
+  };
   const resolveFavoriteItem = (savedItem) => {
-    const product = menuItems.find((item) => item.id === savedItem.productId);
+    const product = catalogItems.find(
+      (item) =>
+        item.itemId === savedItem.menuItemId ||
+        item.legacyId === savedItem.productId ||
+        item.id === savedItem.productId,
+    );
     if (!product)
       return {
         error: `${savedItem.name || "An item"} is no longer available.`,
       };
     const variant =
-      product.variants.find(
-        (item) =>
-          item.label === savedItem.variant &&
-          (!savedItem.flavor || item.flavor === savedItem.flavor),
-      ) || product.variants.find((item) => item.label === savedItem.variant);
+      product.variants.find((item) => item.id === savedItem.variantId) ||
+      product.variants.find((item) => item.label === savedItem.variant);
     if (!variant)
       return {
         error: `${product.name} no longer has the saved size or flavor.`,
       };
+    const savedOptionIds = savedItem.optionIds || [];
     const savedAddOns = savedItem.addOns || [];
-    const addOns = (product.addOns || [])
-      .filter((addOn) => savedAddOns.includes(addOn.label))
-      .map((addOn) => addOn.id);
-    if (addOns.length !== savedAddOns.length)
+    const optionIds = savedOptionIds.length
+      ? savedOptionIds
+      : (product.options || [])
+          .filter((option) => savedAddOns.includes(option.label))
+          .map((option) => option.id);
+    if (optionIds.length !== (savedOptionIds.length || savedAddOns.length))
       return {
         error: `One or more add-ons for ${product.name} are no longer available.`,
       };
@@ -317,8 +419,7 @@ function CustomerDashboard() {
       selection: {
         variantId: variant.id,
         flavor: savedItem.flavor || variant.flavor,
-        quantity: savedItem.variant || variant.label,
-        addOns,
+        optionIds,
         notes: savedItem.notes || "",
       },
     };
@@ -340,7 +441,7 @@ function CustomerDashboard() {
     setCart((current) =>
       resolved.reduce(
         (next, item, index) => {
-          const cartItem = makeCartItem(item.product, item.selection);
+          const cartItem = makeCatalogCartItem(item.product, item.selection);
           const savedItem = savedOrder.items[index];
           cartItem.quantity = savedItem.quantity || 1;
           cartItem.subtotal = cartItem.finalUnitPrice * cartItem.quantity;
@@ -420,7 +521,7 @@ function CustomerDashboard() {
       showError("Unable to add favorite", resolved.error);
       return;
     }
-    const cartItem = makeCartItem(resolved.product, resolved.selection);
+    const cartItem = makeCatalogCartItem(resolved.product, resolved.selection);
     const quantity = savedItem.quantity || 1;
     setCart((current) => {
       const nextQuantity = (current[cartItem.id]?.quantity || 0) + quantity;
@@ -557,51 +658,102 @@ function CustomerDashboard() {
     }
     if (!cartItems.length || submittingOrder) return;
     setSubmittingOrder(true);
-    const createdAt = new Date().toISOString();
-    const currentOrders = readOrders();
-    const customerName =
-      typeof paymentData.customer === "string"
-        ? paymentData.customer.trim()
-        : paymentData.customer?.name?.trim();
-    const order = recordOrderStatus(
-      {
-        id: createOrderId(currentOrders, createdAt),
-        createdAt,
-        customer: paymentData.customer,
+    try {
+      const submissionAttempt = getOrCreateOrderSubmissionAttempt(cartItems);
+      const previousAttempt = orderSubmissionRef.current;
+      const replacingProof = Boolean(
+        paymentData.proof &&
+        submissionAttempt.proofPath &&
+        previousAttempt.proof !== paymentData.proof,
+      );
+      if (replacingProof) {
+        clearOrderSubmissionProofPath(submissionAttempt);
+        submissionAttempt.proofPath = null;
+      }
+      orderSubmissionRef.current = {
+        ...submissionAttempt,
+        proofPath: replacingProof
+          ? null
+          : previousAttempt.key === submissionAttempt.key
+            ? previousAttempt.proofPath || submissionAttempt.proofPath
+            : submissionAttempt.proofPath,
+      };
+      let proofPath = orderSubmissionRef.current.proofPath;
+      if (paymentData.proof && !proofPath) {
+        proofPath = await uploadPaymentProof(paymentData.proof);
+        orderSubmissionRef.current.proof = paymentData.proof;
+        orderSubmissionRef.current.proofPath = proofPath;
+        setOrderSubmissionProofPath(submissionAttempt, proofPath);
+      }
+      const serverOrder = await submitCustomerOrder({
+        idempotencyKey: submissionAttempt.key,
         orderType: paymentData.orderType,
-        items: cartItems.map((item) => ({
-          ...item,
-          subtotal: (item.finalUnitPrice ?? item.price) * item.quantity,
-        })),
-        total: subtotal,
+        orderSource: "Customer",
         paymentMethod: paymentData.paymentMethod,
-        paymentStatus:
-          paymentData.paymentMethod === "GCash"
-            ? "Pending Verification"
-            : "Unpaid",
-        paymentReference: paymentData.referenceNumber || "",
-        paymentProof: paymentData.proof || null,
-        deliveryAddressId: paymentData.deliveryAddressId || null,
+        referenceNumber: paymentData.referenceNumber || "",
+        paymentProofPath: proofPath || null,
+        items: cartItems.map((item) => ({
+          menuItemId: item.menuItemId,
+          variantId: item.variantId,
+          optionIds: item.optionIds || [],
+          quantity: item.quantity,
+          notes: item.notes || "",
+        })),
         deliveryAddress: paymentData.deliveryAddress
-          ? { ...paymentData.deliveryAddress }
+          ? {
+              ...paymentData.deliveryAddress,
+              recipientName: paymentData.customer?.name || "",
+              recipientContact: paymentData.customer?.phone || "",
+            }
           : null,
-        orderStatus: "Pending",
-        status: "Pending",
-      },
-      "Pending",
-      {
-        timestamp: createdAt,
-        changedBy: customerName || "Customer",
-        remarks: "Order placed",
-      },
-    );
-    const updatedOrders = [order, ...currentOrders];
-    saveOrders(updatedOrders);
-    setOrders(updatedOrders);
-    setCart({});
-    setConfirmationOrder(order);
-    setActiveSection("confirmation");
-    setSubmittingOrder(false);
+      });
+      const createdAt = new Date().toISOString();
+      const currentOrders = readOrders();
+      const order = recordOrderStatus(
+        {
+          source: "supabase-local",
+          id: serverOrder.orderNo,
+          orderId: serverOrder.orderId,
+          createdAt,
+          customer: paymentData.customer,
+          orderType: paymentData.orderType,
+          items: cartItems.map((item) => ({
+            ...item,
+            subtotal: (item.finalUnitPrice ?? item.price) * item.quantity,
+          })),
+          total: Number(serverOrder.total),
+          deliveryFee: Number(serverOrder.deliveryFee || 0),
+          deliveryFeeConfirmed: serverOrder.deliveryFeeConfirmed === true,
+          paymentMethod: paymentData.paymentMethod,
+          paymentStatus: serverOrder.paymentStatus,
+          paymentReference: paymentData.referenceNumber || "",
+          paymentProofPath: proofPath || null,
+          deliveryAddressId: paymentData.deliveryAddressId || null,
+          deliveryAddress: paymentData.deliveryAddress ? { ...paymentData.deliveryAddress } : null,
+          orderStatus: serverOrder.orderStatus,
+          status: serverOrder.orderStatus,
+        },
+        serverOrder.orderStatus,
+        { timestamp: createdAt, changedBy: "", remarks: "Order placed" },
+      );
+      const updatedOrders = [order, ...currentOrders];
+      saveOrders(updatedOrders);
+      setLocalOrders(updatedOrders);
+      setCart({});
+      setConfirmationOrder(order);
+      setActiveSection("confirmation");
+      clearOrderSubmissionAttempt(submissionAttempt);
+      orderSubmissionRef.current = { key: null, proof: null, proofPath: null };
+    } catch (error) {
+      if (error.proofCleanedUp) {
+        clearOrderSubmissionProofPath(orderSubmissionRef.current);
+        orderSubmissionRef.current.proofPath = null;
+      }
+      showError("Order submission failed", error.message || "Please try again.");
+      throw error;
+    } finally {
+      setSubmittingOrder(false);
+    }
   };
   return (
     <div className="min-h-screen text-[#F5F5F5]">
@@ -629,12 +781,14 @@ function CustomerDashboard() {
               storeOpen={storeStatus === "open"}
               onQuantityChange={changeQuantity}
               onRemove={removeFromCart}
+              onEdit={editCartItem}
               onCheckout={beginCheckout}
             />
           )}
           {isFavoritesPage && (
             <CustomerFavoritesPage
               favoriteOrders={favoriteOrders}
+              catalogItems={catalogItems}
               storeOpen={storeStatus === "open"}
               onAddToCart={addFavoriteItemToCart}
               onReorder={reorderFavorite}
@@ -749,6 +903,11 @@ function CustomerDashboard() {
                   <Menu
                     onAddToCart={addToCart}
                     cart={cart}
+                    catalogItems={catalogItems}
+                    catalogCategories={catalogCategories}
+                    catalogLoading={catalogLoading}
+                    catalogError={catalogError}
+                    onRetryCatalog={loadCustomerCatalog}
                     showAddToCart={!isMenuPage && storeStatus === "open"}
                     browseMode={isMenuPage}
                     favoriteToEdit={favoriteToEdit}
@@ -1035,7 +1194,7 @@ function CustomerDashboard() {
           )}
         </div>
       </main>
-      {showOrders && <MyOrder modal onClose={() => setShowOrders(false)} />}
+      {showOrders && <MyOrder orders={orders} onOrdersChanged={setServerOrders} modal onClose={() => setShowOrders(false)} />}
       {showProfile && (
         <ProfileSettings modal onClose={() => setShowProfile(false)} />
       )}

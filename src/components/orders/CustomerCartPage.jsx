@@ -9,6 +9,7 @@ export default function CustomerCartPage({
   storeOpen,
   onQuantityChange,
   onRemove,
+  onEdit,
   onCheckout,
 }) {
   return (
@@ -53,9 +54,16 @@ export default function CustomerCartPage({
                           {item.details?.length > 0 && <p className="mb-0 mt-1 break-words text-xs leading-5 text-[#A1A1AA]">{item.details.join(" · ")}</p>}
                           {item.notes && <p className="mb-0 mt-1 break-words text-xs italic text-[#A1A1AA]">Note: {item.notes}</p>}
                         </div>
-                        <button type="button" onClick={() => onRemove(item.id)} aria-label={`Remove ${item.name}`} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#A1A1AA] transition hover:bg-[#E63946]/10 hover:text-[#FF727D]">
-                          <Trash2 aria-hidden="true" className="h-4 w-4" />
-                        </button>
+                        <div className="flex shrink-0 items-center gap-1">
+                          {onEdit && (
+                            <button type="button" onClick={() => onEdit(item)} className="rounded-lg px-2 py-1 text-xs font-bold text-[#A1A1AA] transition hover:bg-[#E63946]/10 hover:text-[#FF727D]">
+                              Edit options
+                            </button>
+                          )}
+                          <button type="button" onClick={() => onRemove(item.id)} aria-label={`Remove ${item.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] transition hover:bg-[#E63946]/10 hover:text-[#FF727D]">
+                            <Trash2 aria-hidden="true" className="h-4 w-4" />
+                          </button>
+                        </div>
                       </div>
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                         <div className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#0B0B0F]/60 p-1">
