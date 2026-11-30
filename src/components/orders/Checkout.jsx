@@ -48,7 +48,6 @@ const readCustomer = () => {
 function Checkout({
   cartItems,
   subtotal,
-  onBack,
   onSubmit,
   submitting = false,
   storeOpen = true,
@@ -449,13 +448,6 @@ function Checkout({
         <h2 className="text-2xl font-extrabold text-[#F5F5F5]">
           Your cart is empty
         </h2>
-        <button
-          type="button"
-          onClick={onBack}
-          className="mt-5 rounded-xl bg-[#E63946] px-5 py-3 font-bold text-white hover:bg-[#C92D3A]"
-        >
-          Back to Menu
-        </button>
       </section>
     );
 
@@ -473,13 +465,6 @@ function Checkout({
             Review your order and choose how you will pay.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onBack}
-          className="shrink-0 rounded-xl border border-white/10 px-3 py-2 text-sm font-bold text-[#A1A1AA] hover:bg-[#22222B] sm:px-4"
-        >
-          Back to Menu
-        </button>
       </div>
       <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(12rem,35dvh)] gap-6 overflow-hidden lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-1">
         <div className="min-h-0 space-y-6 overflow-y-auto pr-1">
@@ -818,7 +803,7 @@ function Checkout({
       </div>
       {addressManagerOpen && (
         <div
-          className="mobile-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="mobile-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
@@ -831,7 +816,7 @@ function Checkout({
             role="dialog"
             aria-modal="true"
             aria-labelledby="address-manager-title"
-            className="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/10 bg-[#15151C] p-5 shadow-2xl shadow-black/50 sm:p-6"
+            className="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/10 bg-[#22222B] p-5 shadow-xl shadow-black/30 sm:p-6"
           >
             <div className="flex items-start justify-between gap-4">
               <div>

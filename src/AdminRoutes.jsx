@@ -264,7 +264,7 @@ function AdminRoutes() {
           path="sales-reports"
           element={
             <RoleGuard path="sales-reports">
-              <AdminDashboard embedded page="sales-reports" />
+              <AdminDashboard embedded page="sales-reports" showPageHeading={false} />
             </RoleGuard>
           }
         />

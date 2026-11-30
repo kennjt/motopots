@@ -35,7 +35,7 @@ export default function AdminSectionPage({ title, showHeading = true }) {
     descriptions[title] ||
     "This page is not configured in the current application.";
   return (
-    <section className="mx-auto max-w-6xl">
+    <section className="admin-page-shell">
       {showHeading ? (
         <div className="mb-6">
           <h2 className="m-0 text-2xl font-extrabold">{title}</h2>

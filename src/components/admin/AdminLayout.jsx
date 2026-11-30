@@ -20,6 +20,7 @@ import { showSuccess } from "../../utils/swal";
 import LogoutConfirmationModal from "../common/LogoutConfirmationModal";
 import NotificationCenter from "../common/NotificationCenter";
 import { useEmployeeAuth } from "../../auth/employeeAuthContext";
+import { readStoreStatus } from "../../data/adminSettingsStorage";
 
 const navigation = [
   {
@@ -66,6 +67,7 @@ export default function AdminLayout() {
   const [now, setNow] = useState(() => new Date());
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
+  const [storeStatus, setStoreStatus] = useState(null);
   const logoutButtonRef = useRef(null);
   const { role, signOut } = useEmployeeAuth();
   const todayLabel = now.toLocaleDateString("en-PH", {
@@ -90,6 +92,26 @@ export default function AdminLayout() {
   useEffect(() => {
     const clock = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(clock);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const refreshStatus = () => {
+      readStoreStatus().then((status) => {
+        if (active) setStoreStatus(status);
+      });
+    };
+
+    refreshStatus();
+    window.addEventListener("storage", refreshStatus);
+    window.addEventListener("motopots-store-status-updated", refreshStatus);
+    window.addEventListener("motopots-settings-updated", refreshStatus);
+    return () => {
+      active = false;
+      window.removeEventListener("storage", refreshStatus);
+      window.removeEventListener("motopots-store-status-updated", refreshStatus);
+      window.removeEventListener("motopots-settings-updated", refreshStatus);
+    };
   }, []);
 
   const logout = async () => {
@@ -174,7 +196,7 @@ export default function AdminLayout() {
             >
               <Settings
                 aria-hidden="true"
-                className="h-[18px] w-[18px] shrink-0 text-[#FF727D]"
+                className="h-[18px] w-[18px] shrink-0 text-[#A1A1AA]"
               />
               Settings
             </Link>
@@ -208,7 +230,17 @@ export default function AdminLayout() {
               <Menu aria-hidden="true" className="h-5 w-5" />
             </button>
           </div>
-          <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-3">
+          <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-4">
+            <div
+              aria-label={`Store status: ${storeStatus === "open" ? "Open" : "Closed"}`}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-3xl border px-4 py-2 text-[10px] font-bold sm:text-xs ${storeStatus === "open" ? "border-emerald-300/25 text-emerald-300" : "border-[#FF727D]/25 text-[#FF727D]"}`}
+            >
+              <span
+                aria-hidden="true"
+                className={`h-1.5 w-1.5 rounded-full ${storeStatus === "open" ? "bg-emerald-300" : "bg-[#FF727D]"}`}
+              />
+              {storeStatus === null ? "—" : storeStatus === "open" ? "Open" : "Closed"}
+            </div>
             <p className="m-0 text-[10px] font-semibold text-[#A1A1AA] sm:hidden">
               {compactTodayLabel}
             </p>
@@ -220,9 +252,9 @@ export default function AdminLayout() {
         </header>
         <div
           key={location.pathname}
-          className="admin-route-content min-h-0 flex-1 px-4 py-5 pb-20 sm:px-7 lg:px-8 lg:pb-5"
+          className="admin-route-content min-h-0 flex-1 px-4 py-6 pb-20 sm:px-6 lg:px-8 lg:pb-6"
         >
-          <Outlet />
+          <Outlet context={{ storeStatus }} />
         </div>
       </div>
     </div>

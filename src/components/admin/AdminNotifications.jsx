@@ -115,7 +115,7 @@ export default function AdminNotifications() {
   };
 
   return (
-    <section className="mx-auto max-w-4xl space-y-5">
+    <section className="admin-page-stack mx-auto max-w-4xl">
       <header>
         <h2 className="m-0 text-2xl font-extrabold text-[#F5F5F5]">
           Operational Notices

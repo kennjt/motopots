@@ -4,6 +4,7 @@ import { supabase } from "../../utils/supabase";
 import { useEmployeeAuth } from "../../auth/employeeAuthContext";
 import { getCustomerPasswordError } from "../../utils/customerPassword";
 import { showError, showSuccess } from "../../utils/swal";
+import { Skeleton } from "../common/Skeleton";
 
 const fieldClass =
   "min-h-11 w-full rounded-xl border border-white/[0.1] bg-[#0f0f15] px-3 text-sm text-white outline-none transition focus:border-[#E63946]";
@@ -268,10 +269,12 @@ export default function AdminAccountManagement() {
   };
 
   return (
-    <section className="space-y-5">
+    <section className="admin-page-stack">
       {loading ? (
-        <div className="rounded-2xl border border-white/[0.08] bg-[#14141b] p-5 text-sm text-[#A1A1AA]">
-          Loading account...
+        <div className="admin-loading-card space-y-3">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="h-3 w-64 max-w-full" />
+          <Skeleton className="h-3 w-48 max-w-full" />
         </div>
       ) : error ? (
         <div

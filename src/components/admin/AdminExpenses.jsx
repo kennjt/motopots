@@ -8,6 +8,7 @@ import {
 } from "../../data/expensesStorage";
 import { formatMoney } from "../../data/menuData";
 import { showConfirm, showSuccess } from "../../utils/swal";
+import { Skeleton } from "../common/Skeleton";
 
 const categories = [
   "Food & Ingredients",
@@ -266,15 +267,7 @@ export default function AdminExpenses() {
   );
 
   return (
-    <section className="mx-auto max-w-6xl space-y-5">
-      <header>
-        <h2 className="m-0 text-2xl font-extrabold text-[#F5F5F5]">Expenses</h2>
-        <p className="mb-0 mt-1 text-sm text-[#A1A1AA]">
-          Record business expenses with a category, date, responsible employee,
-          and optional receipt. Supplier purchases are recorded automatically
-          with received stock. Expenses are included in Sales Reports.
-        </p>
-      </header>
+    <section className="admin-page-shell admin-page-stack text-[var(--color-primary-text)]">
 
       {loadError && (
         <p role="alert" className="m-0 rounded-xl bg-rose-400/10 p-3 text-sm text-rose-200">
@@ -309,8 +302,9 @@ export default function AdminExpenses() {
       </div>
 
       {loading ? (
-        <div className="rounded-2xl border border-white/[0.08] bg-[#111116] p-8 text-center text-sm text-[#A1A1AA]">
-          Loading expenses…
+        <div className="admin-loading-card space-y-3 p-8">
+          <Skeleton className="mx-auto h-4 w-40" />
+          <Skeleton className="mx-auto h-3 w-64 max-w-full" />
         </div>
       ) : !loadError && expenses.length === 0 ? (
         <div className="rounded-xl border border-white/[0.08] bg-[#111116] px-5 py-10 text-center">

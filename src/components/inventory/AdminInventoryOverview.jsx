@@ -401,7 +401,7 @@ export default function AdminInventoryOverview({ view = "overview" }) {
   };
 
   return (
-    <section className="space-y-4">
+    <section className="admin-page-stack">
       {loadError && (
         <div role="alert" className="rounded-xl border border-rose-400/20 bg-rose-400/10 px-4 py-3 text-sm text-rose-200">
           Unable to load inventory: {loadError}

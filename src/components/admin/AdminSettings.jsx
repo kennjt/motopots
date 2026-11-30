@@ -26,6 +26,7 @@ import {
 } from "../../data/adminSettingsStorage";
 import { showConfirm, showError, showSuccess } from "../../utils/swal";
 import { useEmployeeAuth } from "../../auth/employeeAuthContext";
+import { Skeleton } from "../common/Skeleton";
 import AdminAccountManagement from "./AdminAccountManagement";
 
 const days = [
@@ -1693,16 +1694,16 @@ export default function AdminSettings({
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-7xl animate-pulse space-y-4">
-        <div className="h-8 w-40 rounded-lg bg-white/[0.06]" />
-        <div className="h-14 rounded-2xl bg-white/[0.04]" />
-        <div className="h-72 rounded-2xl border border-white/[0.06] bg-[#14141b]" />
+      <div className="admin-page-shell space-y-4">
+        <Skeleton className="h-8 w-40" />
+        <Skeleton className="h-14 w-full rounded-2xl" />
+        <Skeleton className="h-72 w-full rounded-2xl" />
       </div>
     );
   }
 
   return (
-    <main className="mx-auto max-w-7xl space-y-6 pb-8 text-white">
+    <main className="admin-page-shell admin-page-stack text-white">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#FF727D]">

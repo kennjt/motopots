@@ -307,17 +307,7 @@ export default function AdminSalesReports() {
   };
 
   return (
-    <section className="mx-auto max-w-6xl space-y-5">
-      <header>
-        <h2 className="m-0 text-2xl font-extrabold text-[#F5F5F5]">
-          Sales Reports
-        </h2>
-        <p className="mb-0 mt-1 text-sm text-[#A1A1AA]">
-          Review completed sales, order activity, payment methods, and best
-          sellers for a selected date range. Estimated net income is completed
-          sales minus expenses recorded for the same dates.
-        </p>
-      </header>
+    <section className="admin-page-shell admin-page-stack">
       {expensesError && (
         <p role="alert" className="m-0 rounded-xl bg-rose-400/10 p-3 text-sm text-rose-200">
           Expense data could not be loaded, so net income and complete report

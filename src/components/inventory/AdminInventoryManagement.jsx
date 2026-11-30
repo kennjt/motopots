@@ -9,6 +9,7 @@ import {
 import { readEmployees } from "../../data/adminSettingsStorage";
 import { deleteExpense, saveExpense } from "../../data/expensesStorage";
 import { showConfirm, showSuccess } from "../../utils/swal";
+import { Skeleton } from "../common/Skeleton";
 
 const inputClass =
   "mt-1 block w-full rounded-lg border border-white/10 bg-[#22222B] px-3 py-2.5 text-sm text-[#F5F5F5] outline-none focus:border-[#E63946]/60";
@@ -68,7 +69,7 @@ function useInventoryData() {
 
 function PageFrame({ title, description, state, children }) {
   return (
-    <section className="space-y-5">
+    <section className="admin-page-stack">
       <header>
         <h2 className="m-0 text-xl font-extrabold text-[#F5F5F5]">{title}</h2>
         <p className="mb-0 mt-1 text-sm text-[#A1A1AA]">{description}</p>
@@ -84,8 +85,9 @@ function PageFrame({ title, description, state, children }) {
         </p>
       )}
       {state.loading ? (
-        <div className="rounded-2xl border border-white/[0.08] bg-[#111116] p-8 text-center text-sm text-[#A1A1AA]">
-          Loading {title.toLowerCase()}…
+        <div className="admin-loading-card space-y-3 p-8">
+          <Skeleton className="mx-auto h-4 w-40" />
+          <Skeleton className="mx-auto h-3 w-64 max-w-full" />
         </div>
       ) : state.loadError ? null : (
         children

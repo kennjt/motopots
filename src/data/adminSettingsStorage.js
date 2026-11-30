@@ -1,4 +1,5 @@
 import { openAdminDatabase } from "./adminDatabase";
+import { supabase } from "../utils/supabase";
 
 const LEGACY_KEYS = {
   schedule: "motopots-operating-hours",
@@ -9,6 +10,80 @@ const LEGACY_KEYS = {
 };
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const STORE_TIME_ZONE = "Asia/Manila";
+const SCHEDULE_DAYS = WEEKDAYS.slice(1).concat(WEEKDAYS[0]);
+
+const formatDatabaseTime = (value) => {
+  if (typeof value !== "string") return "";
+  return value.slice(0, 5);
+};
+
+const normalizeDatabaseDay = (value) => {
+  if (typeof value === "number" && value >= 0 && value <= 6) return WEEKDAYS[value];
+  const normalized = String(value || "").trim().toLowerCase();
+  return WEEKDAYS.find((day) => day.toLowerCase() === normalized) || null;
+};
+
+const createDatabaseSchedule = (rows) => {
+  if (!rows?.length) return null;
+  const schedule = Object.fromEntries(
+    SCHEDULE_DAYS.map((day) => [day, { enabled: false, opening: "", closing: "" }]),
+  );
+  rows.forEach((row) => {
+    const day = normalizeDatabaseDay(row.day_of_week);
+    if (!day) return;
+    schedule[day] = {
+      enabled: !row.is_closed,
+      opening: formatDatabaseTime(row.opening_time),
+      closing: formatDatabaseTime(row.closing_time),
+    };
+  });
+  return validateSchedule(schedule);
+};
+
+const getStoreSettings = async () => {
+  const { data, error } = await supabase
+    .from("store_settings")
+    .select("store_settings_id, store_name, availability_mode, status_message, updated_by, updated_at")
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+};
+
+const getCurrentAuthUserId = async () => {
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user?.id) {
+    throw error || new Error("An authenticated employee is required to update store settings.");
+  }
+  return data.user.id;
+};
+
+const getStoreDate = (date = new Date()) => {
+  const parts = getClockParts(date);
+  return `${parts.year}-${parts.month}-${parts.day}`;
+};
+
+const getTodaysClosure = async (date = new Date()) => {
+  const { data, error } = await supabase
+    .from("store_closure")
+    .select("closure_id, closure_date, is_closed, opening_time, closing_time, reason, created_by, created_at")
+    .eq("closure_date", getStoreDate(date))
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+};
+
+const getSupabaseSchedule = async () => {
+  const { data, error } = await supabase
+    .from("store_operating_hours")
+    .select("operating_hours_id, day_of_week, is_closed, opening_time, closing_time")
+    .order("day_of_week");
+  if (error) throw error;
+  return createDatabaseSchedule(data);
+};
 
 const runStore = async (storeName, mode, operation) => {
   const database = await openAdminDatabase();
@@ -107,7 +182,16 @@ const timeToMinutes = (time) => {
   return hours * 60 + minutes;
 };
 
-const getScheduledStatus = (schedule, date = new Date()) => {
+const getScheduledStatus = (schedule, date = new Date(), closure = null) => {
+  if (closure) {
+    if (closure.is_closed) return "closed";
+    const opening = timeToMinutes(formatDatabaseTime(closure.opening_time));
+    const closing = timeToMinutes(formatDatabaseTime(closure.closing_time));
+    const clock = getClockParts(date);
+    const current = Number(clock.hour) * 60 + Number(clock.minute);
+    if (opening === null || closing === null) return "closed";
+    return closing > opening && current >= opening && current < closing ? "open" : "closed";
+  }
   if (!schedule) return "closed";
   const clock = getClockParts(date);
   const entry = schedule[clock.weekday];
@@ -172,6 +256,15 @@ const publishStoreStatus = (status) => {
 };
 
 export const readSchedule = async () => {
+  let databaseError;
+  try {
+    const remote = await getSupabaseSchedule();
+    if (remote) return remote;
+  } catch (error) {
+    databaseError = error;
+    console.error("Unable to read operating hours from Supabase.", error);
+  }
+
   try {
     const saved = await runStore("settings", "readonly", (store) => store.get("schedule"));
     if (saved?.value) return validateSchedule(saved.value);
@@ -187,13 +280,24 @@ export const readSchedule = async () => {
       return normalized;
     }
     if (isIndexedDbUnavailable(error)) return null;
-    throw error;
+    throw databaseError || error;
   }
 };
 
 export const saveSchedule = async (schedule) => {
   const normalized = validateSchedule(schedule);
   if (!normalized) throw new Error("A weekly operating schedule is required.");
+
+  const rows = SCHEDULE_DAYS.map((day) => ({
+    day_of_week: day,
+    is_closed: !normalized[day].enabled,
+    opening_time: normalized[day].enabled ? normalized[day].opening : null,
+    closing_time: normalized[day].enabled ? normalized[day].closing : null,
+  }));
+  const { error: databaseError } = await supabase
+    .from("store_operating_hours")
+    .upsert(rows, { onConflict: "day_of_week" });
+  if (databaseError) throw databaseError;
 
   try {
     await runStore("settings", "readwrite", (store) => store.put({ id: "schedule", value: normalized }));
@@ -215,6 +319,30 @@ export const saveSchedule = async (schedule) => {
 };
 
 export const readStoreAvailability = async () => {
+  try {
+    const [schedule, settings, closure] = await Promise.all([
+      getSupabaseSchedule(),
+      getStoreSettings(),
+      getTodaysClosure(),
+    ]);
+    const mode = settings?.availability_mode?.toUpperCase();
+    const normalizedMode = mode === "OPEN" || mode === "CLOSED" ? "manual" : "automatic";
+    const manualStatus = mode === "OPEN" ? "open" : mode === "CLOSED" ? "closed" : null;
+    const scheduledStatus = getScheduledStatus(schedule, new Date(), closure);
+    const status = normalizedMode === "manual" ? manualStatus : scheduledStatus;
+    return {
+      mode: normalizedMode,
+      status,
+      schedule,
+      closure,
+      scheduledStatus,
+      nextTransition: getNextScheduledTransition(schedule, scheduledStatus),
+      storeSettings: settings,
+    };
+  } catch (error) {
+    console.error("Unable to read store availability from Supabase; using local settings.", error);
+  }
+
   let savedAvailability;
   let hasDatabaseRecord = false;
   try {
@@ -277,6 +405,20 @@ export const saveStoreStatus = async (status) => {
   const availability = status === "open" || status === "closed"
     ? { mode: "manual", status }
     : { mode: "automatic" };
+  const mode = availability.mode === "manual"
+    ? availability.status.toUpperCase()
+    : "AUTO";
+  const userId = await getCurrentAuthUserId();
+  const settings = await getStoreSettings();
+  if (!settings?.store_settings_id) {
+    throw new Error("Store settings could not be found.");
+  }
+  const { error: databaseError } = await supabase
+    .from("store_settings")
+    .update({ availability_mode: mode, updated_by: userId, updated_at: new Date().toISOString() })
+    .eq("store_settings_id", settings.store_settings_id);
+  if (databaseError) throw databaseError;
+
   const schedule = await readSchedule();
   const scheduledStatus = getScheduledStatus(schedule);
   const actualStatus = availability.mode === "manual" ? availability.status : scheduledStatus;

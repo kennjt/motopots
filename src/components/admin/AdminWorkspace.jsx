@@ -1,9 +1,11 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useOutletContext } from "react-router-dom";
 
 export default function AdminWorkspace({ title, tabs }) {
+  const outletContext = useOutletContext();
+
   return (
-    <div className="space-y-5">
-      <nav aria-label={`${title} tabs`} className="flex gap-2 overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#111116] p-2">
+    <div className="admin-page-stack">
+      <nav aria-label={`${title} tabs`} className="flex gap-2 overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#111116] p-1.5">
         {tabs.map(({ label, to }) => (
           <NavLink
             key={to}
@@ -15,7 +17,7 @@ export default function AdminWorkspace({ title, tabs }) {
           </NavLink>
         ))}
       </nav>
-      <Outlet />
+      <Outlet context={outletContext} />
     </div>
   );
 }

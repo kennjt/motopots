@@ -192,7 +192,7 @@ function CustomerDashboard() {
   const isCartPage = location.pathname === "/customer/cart";
   const isFavoritesPage = location.pathname === "/customer/favorites";
   const isCheckoutPage = location.pathname === "/customer/checkout";
-  const isDedicatedPage = isCartPage || isFavoritesPage || isCheckoutPage;
+  const isDedicatedPage = isCartPage || isFavoritesPage;
   const [activeSection, setActiveSection] = useState("menu");
   const [showOrders, setShowOrders] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
@@ -204,6 +204,8 @@ function CustomerDashboard() {
   const [favoriteNotice, setFavoriteNotice] = useState("");
   const [favoriteToEdit, setFavoriteToEdit] = useState(null);
   const [checkoutOrderType, setCheckoutOrderType] = useState("Pickup");
+  const checkoutOpen = activeSection === "checkout" || isCheckoutPage;
+  const confirmationOpen = activeSection === "confirmation" && Boolean(confirmationOrder);
   const [storeStatus, setStoreStatus] = useState("closed");
   const closedPopupShownRef = useRef(false);
   const [nextOpening, setNextOpening] = useState("");
@@ -222,6 +224,15 @@ function CustomerDashboard() {
     () => mergeCustomerOrderSources(serverOrders, localOrders),
     [localOrders, serverOrders],
   );
+
+  useEffect(() => {
+    if (!checkoutOpen && !confirmationOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [checkoutOpen, confirmationOpen]);
   const loadCustomerOrderHistory = useCallback(async () => {
     const requestId = ++customerOrderRequestRef.current;
     try {
@@ -621,7 +632,7 @@ function CustomerDashboard() {
       );
       return;
     }
-    if (cartItems.length) navigate("/customer/checkout");
+    if (cartItems.length) setActiveSection("checkout");
   };
   const updateCartNotes = (id, notes) =>
     setCart((current) => ({ ...current, [id]: { ...current[id], notes } }));
@@ -776,17 +787,6 @@ function CustomerDashboard() {
               onRemove={removeFavorite}
             />
           )}
-          {isCheckoutPage && activeSection !== "confirmation" && (
-            <Checkout
-              cartItems={cartItems}
-              subtotal={subtotal}
-              initialOrderType={checkoutOrderType}
-              onBack={() => navigate("/customer/cart")}
-              onSubmit={placeOrder}
-              submitting={submittingOrder || storeStatus === "closed"}
-              storeOpen={storeStatus === "open"}
-            />
-          )}
           {!isDedicatedPage && activeSection === "menu" && (
             <>
               <section
@@ -934,25 +934,62 @@ function CustomerDashboard() {
           </>
         )}
         <div className="mx-auto max-w-7xl px-5">
-          {!isDedicatedPage && activeSection === "checkout" && (
-            <Checkout
-              cartItems={cartItems}
-              subtotal={subtotal}
-              initialOrderType={checkoutOrderType}
-              onBack={() => setActiveSection("menu")}
-              onSubmit={placeOrder}
-              submitting={submittingOrder || storeStatus === "closed"}
-              storeOpen={storeStatus === "open"}
-            />
+          {checkoutOpen && (
+            <div className="mobile-modal-backdrop fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4" role="presentation">
+              <section
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="checkout-modal-title"
+                className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-6xl overflow-y-auto rounded-2xl border border-white/10 bg-[#22222B] p-4 shadow-xl shadow-black/30 sm:max-h-[calc(100dvh-2rem)] sm:p-6"
+              >
+                <span id="checkout-modal-title" className="sr-only">Checkout</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveSection("menu");
+                    if (isCheckoutPage) navigate("/customer");
+                  }}
+                  aria-label="Close checkout"
+                  className="absolute right-5 top-4 z-10 rounded-lg px-2 text-2xl leading-none text-[#A1A1AA] hover:text-[#E63946]"
+                >
+                  &times;
+                </button>
+                <Checkout
+                  cartItems={cartItems}
+                  subtotal={subtotal}
+                  initialOrderType={checkoutOrderType}
+                  onSubmit={placeOrder}
+                  submitting={submittingOrder || storeStatus === "closed"}
+                  storeOpen={storeStatus === "open"}
+                />
+              </section>
+            </div>
           )}
-          {activeSection === "confirmation" && confirmationOrder && (
-            <section className="mx-auto max-w-3xl rounded-2xl border border-white/10 bg-[#15151C] p-6 shadow-lg shadow-black/20 sm:p-10">
+          {confirmationOpen && (
+            <div className="mobile-modal-backdrop fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4" role="presentation">
+              <section
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="order-submitted-title"
+                className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/10 bg-[#22222B] p-6 shadow-xl shadow-black/30 sm:max-h-[calc(100dvh-2rem)] sm:p-10"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveSection("menu");
+                    if (isCheckoutPage) navigate("/customer");
+                  }}
+                  aria-label="Close order submitted dialog"
+                  className="absolute right-5 top-4 z-10 rounded-lg px-2 text-2xl leading-none text-[#A1A1AA] hover:text-[#E63946]"
+                >
+                  &times;
+                </button>
               <div className="text-center">
                 <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-500/15 text-3xl text-green-300">
                   ✓
                 </div>
                 <h1 className="mt-4 text-3xl font-extrabold text-[#F5F5F5]">
-                  Order Submitted
+                  <span id="order-submitted-title">Order Submitted</span>
                 </h1>
                 <p className="mt-2 text-[#A1A1AA]">
                   Order #{formatOrderId(confirmationOrder.id)} was received.
@@ -1097,9 +1134,6 @@ function CustomerDashboard() {
                   Back to Home
                 </button>
               </div>
-            </section>
-          )}
-          {activeSection === "confirmation" && confirmationOrder && (
             <section className="mx-auto mt-5 max-w-3xl rounded-2xl border border-[#E63946]/25 bg-gradient-to-br from-[#E63946]/10 to-[#22222B]/70 p-5 text-center shadow-lg shadow-black/20">
               <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#E63946]/15 text-[#FF8B93]">
                 <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6">
@@ -1152,6 +1186,8 @@ function CustomerDashboard() {
                 </p>
               )}
             </section>
+            </section>
+            </div>
           )}
           {activeSection === "orders" && (
             <section className="rounded-xl border border-white/10 bg-[#15151C] p-6 shadow-lg shadow-black/20">

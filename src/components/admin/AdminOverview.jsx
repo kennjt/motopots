@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowRight,
@@ -18,8 +18,8 @@ import {
   readOrders,
 } from "../../data/orderStorage";
 import { loadEmployeeOrders } from "../../data/employeeOrderService";
-import { readSchedule, readStoreStatus } from "../../data/adminSettingsStorage";
-import { ImageWithSkeleton } from "../common/Skeleton";
+import { readSchedule } from "../../data/adminSettingsStorage";
+import { ImageWithSkeleton, Skeleton } from "../common/Skeleton";
 
 const BUSINESS_TIME_ZONE = "Asia/Manila";
 const SCHEDULE_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -258,7 +258,7 @@ function getPaymentStatusTone(status) {
   return "slate";
 }
 
-function SummaryCard({ title, value, note, icon, tone, to }) {
+function SummaryCard({ title, value, icon, tone, to }) {
   const colors = {
     blue: "bg-sky-400/10 text-sky-300",
     green: "bg-emerald-400/10 text-emerald-300",
@@ -269,23 +269,18 @@ function SummaryCard({ title, value, note, icon, tone, to }) {
   const content = (
     <>
       <div className="flex items-center justify-between gap-3">
-        <p className="m-0 text-sm font-bold text-[#C3C3CA]">{title}</p>
-        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${colors[tone]}`}>
+        <div className="text-xs font-bold leading-4 text-[#C3C3CA] lg:text-[10px] lg:leading-3">{title}</div>
+        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg lg:h-6 lg:w-6 ${colors[tone]}`}>
           <OverviewIcon name={icon} />
         </span>
       </div>
-      <p className="mb-0 mt-5 text-3xl font-extrabold tracking-tight text-[#F5F5F5]">{value}</p>
-      <p className="mb-0 mt-1.5 text-xs font-medium text-[#85858F]">{note}</p>
+      <div className="mt-3 text-2xl font-extrabold tracking-tight text-[#F5F5F5] lg:mt-2 lg:text-xl">{value}</div>
     </>
   );
-  const className = "block rounded-2xl border border-white/[0.07] bg-[#141419] p-4 shadow-sm shadow-black/10 transition sm:p-5";
+  const className = "block rounded-2xl border border-white/[0.07] bg-[#141419] p-3 shadow-sm shadow-black/10 transition";
   return to
     ? <Link to={to} className={`${className} no-underline hover:border-[#E63946]/40 hover:bg-[#18181F] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#E63946]`}>{content}</Link>
     : <article className={className}>{content}</article>;
-}
-
-function Skeleton({ className = "" }) {
-  return <div aria-hidden="true" className={`mp-skeleton ${className}`} />;
 }
 
 export default function AdminOverview() {
@@ -323,9 +318,9 @@ export default function AdminOverview() {
       ),
     ];
   }, [localOrders, serverOrders]);
-  const [storeStatus, setStoreStatus] = useState(null);
+  const { storeStatus } = useOutletContext();
   const [schedule, setSchedule] = useState(null);
-  const [scheduleError, setScheduleError] = useState("");
+  const [scheduleLoaded, setScheduleLoaded] = useState(false);
   const [period, setPeriod] = useState("weekly");
   const [now, setNow] = useState(() => new Date());
   const todayParts = getBusinessDateParts(now);
@@ -369,42 +364,32 @@ export default function AdminOverview() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([readStoreStatus(), readSchedule()])
-      .then(([savedStatus, savedSchedule]) => {
+    readSchedule()
+      .then((savedSchedule) => {
         if (!active) return;
-        setStoreStatus(savedStatus);
         setSchedule(savedSchedule);
+        setScheduleLoaded(true);
       })
       .catch((error) => {
         console.error("Unable to load dashboard store information.", error);
-        if (active) setScheduleError("Store hours are temporarily unavailable.");
+        if (active) setScheduleLoaded(true);
       });
-    const syncStatus = (event) => {
-      if (!event?.key || event.key === "motopots-store-status") {
-        readStoreStatus().then((savedStatus) => {
-          if (active) setStoreStatus(savedStatus);
-        });
-      }
-    };
     const syncSchedule = () => {
       readSchedule()
         .then((savedSchedule) => {
           if (!active) return;
           setSchedule(savedSchedule);
-          setScheduleError("");
+          setScheduleLoaded(true);
         })
         .catch((error) => {
           console.error("Unable to refresh dashboard operating hours.", error);
-          if (active) setScheduleError("Store hours are temporarily unavailable.");
         });
     };
-    window.addEventListener("storage", syncStatus);
     window.addEventListener("motopots-settings-updated", syncSchedule);
     const clock = window.setInterval(() => setNow(new Date()), 60_000);
     return () => {
       active = false;
       window.clearInterval(clock);
-      window.removeEventListener("storage", syncStatus);
       window.removeEventListener("motopots-settings-updated", syncSchedule);
     };
   }, []);
@@ -469,14 +454,12 @@ export default function AdminOverview() {
         });
       });
     return [...quantityByProduct.values()]
-      .sort((left, right) => right.quantity - left.quantity)
-      .slice(0, 5);
+      .sort((left, right) => right.quantity - left.quantity);
   }, [orders, periodData.range]);
 
   const recentOrders = useMemo(
     () => [...orders]
-      .sort((left, right) => (getOrderDate(right)?.getTime() || 0) - (getOrderDate(left)?.getTime() || 0))
-      .slice(0, 7),
+      .sort((left, right) => (getOrderDate(right)?.getTime() || 0) - (getOrderDate(left)?.getTime() || 0)),
     [orders],
   );
 
@@ -583,15 +566,16 @@ export default function AdminOverview() {
   ];
 
   return (
-    <main className="-mx-4 -my-5 bg-[var(--color-primary-bg)] p-4 text-[var(--color-primary-text)] sm:-mx-7 sm:p-7 lg:-mx-8 lg:p-8">
-      <div className="mx-auto w-full max-w-[1500px] space-y-6">
-        <section aria-label="Business statistics" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+    <main className="admin-page-shell text-[var(--color-primary-text)] lg:h-full lg:!pb-0">
+      <div className="grid items-start gap-2 lg:grid-cols-[3fr_2fr]">
+        <div className="order-1 min-w-0 space-y-2 lg:col-span-1">
+        <section aria-label="Business statistics" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           {ordersLoading
-            ? summaryCards.map((card) => <div key={card.title} className="rounded-2xl border border-white/[0.07] bg-[#141419] p-4 shadow-sm shadow-black/10 sm:p-5"><Skeleton className="h-5 w-32" /><Skeleton className="mt-5 h-8 w-24" /><Skeleton className="mt-2 h-4 w-40" /></div>)
+            ? summaryCards.map((card) => <div key={card.title} className="rounded-2xl border border-white/[0.07] bg-[#141419] p-3 shadow-sm shadow-black/10 sm:p-4"><Skeleton className="h-4 w-28" /><Skeleton className="mt-4 h-7 w-24" /><Skeleton className="mt-2 h-3 w-36" /></div>)
             : summaryCards.map((card) => <SummaryCard key={card.title} {...card} />)}
         </section>
 
-        <section aria-labelledby="sales-heading" className="rounded-2xl border border-white/[0.07] bg-[#141419] p-4 shadow-sm shadow-black/10 sm:p-6">
+        <section aria-labelledby="sales-heading" className="min-w-0 rounded-2xl border border-white/[0.07] bg-[#141419] p-4 shadow-sm shadow-black/10">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <h3 id="sales-heading" className="m-0 text-lg font-extrabold text-[#F5F5F5]">Sales Performance</h3>
@@ -610,9 +594,9 @@ export default function AdminOverview() {
               ))}
             </div>
           </div>
-          <div className="mt-5 flex flex-wrap items-end justify-between gap-3">
+          <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="m-0 text-3xl font-extrabold tracking-tight text-[#F5F5F5]">{formatMoney(periodData.total)}</p>
+              <p className="m-0 text-2xl font-extrabold tracking-tight text-[#F5F5F5]">{formatMoney(periodData.total)}</p>
               <p className="mb-0 mt-1 text-xs font-medium text-[#85858F]">Net order value · cancelled orders excluded</p>
             </div>
             <p className="m-0 text-xs font-semibold text-[#A1A1AA]">
@@ -621,11 +605,11 @@ export default function AdminOverview() {
                 : <><span className={trend >= 0 ? "text-emerald-300" : "text-[#FF727D]"}>{trend >= 0 ? "+" : ""}{trend.toFixed(1)}%</span> {comparisonLabel}</>}
             </p>
           </div>
-          <div className="mt-5 overflow-x-auto pb-2">
-            <div role="img" aria-label={`${salesPeriodLabel} sales chart`} className="flex h-48 min-w-[640px] items-end gap-1.5 border-b border-white/[0.08] px-1 sm:gap-2">
+          <div className="mt-4 pb-1">
+            <div role="img" aria-label={`${salesPeriodLabel} sales chart`} className="flex h-32 items-end gap-1.5 border-b border-white/[0.08] px-1 sm:gap-2 lg:h-[5.75rem]">
               {ordersLoading ? Array.from({ length: 7 }, (_, index) => <Skeleton key={index} className="h-32 flex-1" />) : periodData.bins.map((bin, index) => (
                 <div key={`${bin.title}-${index}`} aria-label={`${bin.title}: ${formatMoney(bin.amount)}`} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
-                  <div className="flex h-36 w-full items-end rounded-t-md bg-[#1B1B22]">
+                  <div className="flex h-28 w-full items-end rounded-t-md bg-[#1B1B22] lg:h-[4.75rem]">
                     <div className={`w-full rounded-t-md ${bin.amount > 0 ? "bg-[#E63946]" : "bg-white/10"}`} style={{ height: `${bin.amount > 0 ? Math.max((bin.amount / salesMax) * 100, 4) : 2}%` }} />
                   </div>
                   <span className="h-4 whitespace-nowrap text-[10px] font-semibold text-[#85858F]">{bin.label}</span>
@@ -636,41 +620,41 @@ export default function AdminOverview() {
           {!ordersLoading && periodData.total === 0 && <p className="mb-0 mt-2 text-center text-xs text-[#85858F]">No sales recorded for this period.</p>}
         </section>
 
-        <section aria-label="Store status" className="flex flex-col gap-3 rounded-2xl border border-white/[0.07] bg-[#141419] px-4 py-4 shadow-sm shadow-black/10 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <div className="flex items-center gap-3">
-            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${storeStatus === "closed" ? "bg-[#E63946]/10 text-[#FF727D]" : "bg-emerald-400/10 text-emerald-300"}`}>
-              <OverviewIcon name="store" />
-            </span>
-            <div>
-              <p className="m-0 text-xs font-bold uppercase tracking-wide text-[#85858F]">Store status</p>
-              <div className="mt-1 flex flex-wrap items-center gap-2">
-                {storeStatus === null ? <Skeleton className="h-5 w-24" /> : (
-                  <StatusBadge tone={storeStatus === "open" ? "green" : "red"}>
-                    <span className={`mr-1.5 h-1.5 w-1.5 rounded-full ${storeStatus === "open" ? "bg-emerald-300" : "bg-[#FF727D]"}`} />
-                    {storeStatus === "open" ? "Open" : "Closed"}
-                  </StatusBadge>
-                )}
-                <span className="text-xs font-medium text-[#A1A1AA]">Admin-controlled status</span>
-              </div>
+        <section aria-labelledby="recent-orders-heading" className="min-w-0 rounded-2xl border border-white/[0.07] bg-[#141419] shadow-sm shadow-black/10">
+          <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] px-4 py-3">
+            <h3 id="recent-orders-heading" className="text-base font-extrabold text-[#F5F5F5]">Recent Orders</h3>
+            <Link to="/staff/orders" className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#FF727D] no-underline hover:text-white">View all <OverviewIcon name="arrow" className="h-4 w-4" /></Link>
+          </div>
+          {ordersLoading ? <div className="space-y-3 p-5"><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /></div> : recentOrders.length === 0 ? (
+            <div className="px-5 py-10 text-center">
+              <p className="m-0 text-sm font-bold text-[#D1D1D6]">No orders yet</p>
+              <p className="mb-0 mt-1 text-xs text-[#85858F]">New customer orders will appear here.</p>
             </div>
-          </div>
-          <div className="flex flex-col gap-1 border-t border-white/[0.07] pt-3 text-xs sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">
-            <span className="font-bold text-[#D1D1D6]">Today&apos;s hours</span>
-            <span className="text-[#A1A1AA]">{scheduleError || todayHours}</span>
-          </div>
+          ) : (
+            <div className="max-h-[clamp(10rem,25.5vh,20rem)] overflow-y-auto">
+              <table className="w-full table-fixed border-collapse text-left">
+                <thead><tr className="bg-[#1B1B22] text-[10px] font-extrabold uppercase tracking-wide text-[#85858F]">
+                  <th className="px-4 py-2">Order ID</th><th className="px-3 py-2">Customer</th><th className="px-3 py-2">Date / time</th><th className="px-3 py-2">Total</th><th className="px-3 py-2">Payment</th><th className="px-4 py-2">Status</th>
+                </tr></thead>
+                <tbody>{recentOrders.map((order) => {
+                  const status = getOrderStatus(order);
+                  const paymentStatus = order.paymentStatus || "Not recorded";
+                  const date = getOrderDate(order);
+                  return <tr key={order.id} className="border-t border-white/[0.06] text-xs text-[#D1D1D6]">
+                    <td className="break-words px-4 py-2.5 font-extrabold">{getOrderId(order)}</td>
+                    <td className="break-words px-3 py-2.5 font-semibold">{getCustomerName(order)}</td>
+                    <td className="break-words px-3 py-2.5 text-[#A1A1AA]">{date ? orderDateFormatter.format(date) : "—"}</td>
+                    <td className="break-words px-3 py-2.5 font-bold">{formatMoney(order.total)}</td>
+                    <td className="break-words px-3 py-2.5"><StatusBadge tone={getPaymentStatusTone(paymentStatus)}>{paymentStatus}</StatusBadge></td>
+                    <td className="break-words px-4 py-2.5"><StatusBadge tone={getOrderStatusTone(status)}>{status}</StatusBadge></td>
+                  </tr>;
+                })}</tbody>
+              </table>
+            </div>
+          )}
         </section>
 
-        <section aria-labelledby="weekly-hours-heading" className="rounded-2xl border border-white/[0.07] bg-[#141419] p-4 shadow-sm shadow-black/10 sm:p-5">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 id="weekly-hours-heading" className="m-0 text-sm font-bold text-[#D1D1D6]">Shop Operating Hours</h2>
-            <Link to="/staff/settings" className="text-xs font-semibold text-[#FF929A] no-underline hover:text-white">Manage hours</Link>
-          </div>
-          {scheduleError ? (
-            <p className="m-0 text-sm text-[#A1A1AA]">{scheduleError}</p>
-          ) : (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
-              {SCHEDULE_DAYS.map((day) => {
-                const entry = schedule?.[day];
+        {/*
                 const hours = entry
                   ? entry.enabled
                     ? `${formatScheduleTime(entry.opening)} – ${formatScheduleTime(entry.closing)}`
@@ -686,57 +670,48 @@ export default function AdminOverview() {
             </div>
           )}
         </section>
+        */}
 
-        <div className="grid gap-6 xl:grid-cols-[1.35fr_1fr]">
-          <section aria-labelledby="recent-orders-heading" className="min-w-0 overflow-hidden rounded-2xl border border-white/[0.07] bg-[#141419] shadow-sm shadow-black/10">
-            <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] px-4 py-4 sm:px-5">
-              <div>
-                <h3 id="recent-orders-heading" className="m-0 text-base font-extrabold text-[#F5F5F5]">Recent Orders</h3>
-                <p className="mb-0 mt-1 text-xs text-[#85858F]">Latest 7 orders</p>
-              </div>
-              <Link to="/staff/orders" className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#FF727D] no-underline hover:text-white">View all <OverviewIcon name="arrow" className="h-4 w-4" /></Link>
+        </div>
+          <div className="order-3 min-w-0 space-y-2 lg:col-span-1">
+          <section aria-labelledby="weekly-hours-heading" className="rounded-2xl border border-white/[0.07] bg-[#141419] p-4 shadow-sm shadow-black/10">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 id="weekly-hours-heading" className="m-0 text-sm font-bold text-[#D1D1D6]">Shop Operating Hours</h2>
+              <Link to="/staff/settings" className="text-xs font-semibold text-[#FF727D] no-underline hover:text-white">Manage hours</Link>
             </div>
-            {ordersLoading ? <div className="space-y-3 p-5"><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /></div> : recentOrders.length === 0 ? (
-              <div className="px-5 py-10 text-center">
-                <p className="m-0 text-sm font-bold text-[#D1D1D6]">No orders yet</p>
-                <p className="mb-0 mt-1 text-xs text-[#85858F]">New customer orders will appear here.</p>
+            {!scheduleLoaded ? (
+              <p className="m-0 text-xs text-[#85858F]">Loading schedule…</p>
+            ) : schedule ? (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+                {SCHEDULE_DAYS.map((day) => {
+                  const entry = schedule[day];
+                  const hours = entry
+                    ? entry.enabled
+                      ? `${formatScheduleTime(entry.opening)} – ${formatScheduleTime(entry.closing)}`
+                      : "Closed"
+                    : "Hours not set";
+                  return (
+                    <div key={day} className="rounded-xl border border-white/[0.06] bg-[#101016] px-3 py-2.5">
+                      <p className="m-0 text-xs font-semibold text-[#A1A1AA]">{day}</p>
+                      <p className="mb-0 mt-1 text-xs font-bold text-white">{hours}</p>
+                    </div>
+                  );
+                })}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] border-collapse text-left">
-                  <thead><tr className="bg-[#1B1B22] text-[10px] font-extrabold uppercase tracking-wide text-[#85858F]">
-                    <th className="px-4 py-3">Order ID</th><th className="px-3 py-3">Customer</th><th className="px-3 py-3">Date / time</th><th className="px-3 py-3">Total</th><th className="px-3 py-3">Payment</th><th className="px-4 py-3">Status</th>
-                  </tr></thead>
-                  <tbody>{recentOrders.map((order) => {
-                    const status = getOrderStatus(order);
-                    const paymentStatus = order.paymentStatus || "Not recorded";
-                    const date = getOrderDate(order);
-                    return <tr key={order.id} className="border-t border-white/[0.06] text-xs text-[#D1D1D6]">
-                      <td className="whitespace-nowrap px-4 py-3 font-extrabold">{getOrderId(order)}</td>
-                      <td className="max-w-36 truncate px-3 py-3 font-semibold">{getCustomerName(order)}</td>
-                      <td className="whitespace-nowrap px-3 py-3 text-[#A1A1AA]">{date ? orderDateFormatter.format(date) : "—"}</td>
-                      <td className="whitespace-nowrap px-3 py-3 font-bold">{formatMoney(order.total)}</td>
-                      <td className="whitespace-nowrap px-3 py-3"><StatusBadge tone={getPaymentStatusTone(paymentStatus)}>{paymentStatus}</StatusBadge></td>
-                      <td className="whitespace-nowrap px-4 py-3"><StatusBadge tone={getOrderStatusTone(status)}>{status}</StatusBadge></td>
-                    </tr>;
-                  })}</tbody>
-                </table>
-              </div>
+              <p className="m-0 text-xs text-[#85858F]">No operating schedule configured.</p>
             )}
           </section>
 
           <section aria-labelledby="best-selling-heading" className="min-w-0 rounded-2xl border border-white/[0.07] bg-[#141419] shadow-sm shadow-black/10">
-            <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] px-4 py-4 sm:px-5">
-              <div>
+            <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] px-4 py-3">
                 <h3 id="best-selling-heading" className="m-0 text-base font-extrabold text-[#F5F5F5]">Best-Selling Items</h3>
-                <p className="mb-0 mt-1 text-xs text-[#85858F]">{salesPeriodLabel} · by units sold</p>
-              </div>
               <Link to="/staff/menu" className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#FF727D] no-underline hover:text-white">Menu catalog <OverviewIcon name="arrow" className="h-4 w-4" /></Link>
             </div>
             {bestSellingItems.length ? (
               <ol className="m-0 list-none divide-y divide-white/[0.06] p-0">
                 {bestSellingItems.map((item, index) => (
-                  <li key={`${item.name}-${index}`} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                  <li key={`${item.name}-${index}`} className="flex items-center gap-3 px-4 py-2.5">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#202027] text-xs font-extrabold text-[#A1A1AA]">{index + 1}</span>
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#202027]">
                       {item.image ? <ImageWithSkeleton src={item.image} alt="" className="h-full w-full object-contain p-1" /> : <OverviewIcon name="inventory" className="h-5 w-5 text-[#85858F]" />}
@@ -756,43 +731,36 @@ export default function AdminOverview() {
               </div>
             )}
           </section>
-        </div>
-
-        <section aria-labelledby="attention-heading" className="rounded-2xl border border-white/[0.07] bg-[#141419] shadow-sm shadow-black/10">
-          <div className="flex items-center gap-2 border-b border-white/[0.07] px-4 py-4 sm:px-5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-400/10 text-amber-300"><OverviewIcon name="alert" className="h-4 w-4" /></span>
-            <div>
-              <h3 id="attention-heading" className="m-0 text-base font-extrabold text-[#F5F5F5]">Needs Attention</h3>
-              <p className="mb-0 mt-0.5 text-xs text-[#85858F]">Actionable items requiring follow-up</p>
+          <section aria-labelledby="attention-heading" className="rounded-2xl border border-white/[0.07] bg-[#141419] shadow-sm shadow-black/10">
+            <div className="flex items-center gap-2 border-b border-white/[0.07] px-4 py-3">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-400/10 text-amber-300"><OverviewIcon name="alert" className="h-4 w-4" /></span>
+              <div>
+                <h3 id="attention-heading" className="m-0 text-base font-extrabold text-[#F5F5F5]">Needs Attention</h3>
+                <p className="mb-0 mt-0.5 text-xs text-[#85858F]">Actionable items requiring follow-up</p>
+              </div>
             </div>
-          </div>
-          {attentionItems.length ? (
-            <ul className="m-0 divide-y divide-white/[0.06] p-0">
-              {attentionItems.map((item) => (
-                <li key={item.key} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                  <div className="flex items-start gap-3">
-                    <span className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${item.tone === "rose" ? "bg-[#FF727D]" : item.tone === "amber" ? "bg-amber-300" : "bg-[#85858F]"}`} />
-                    <div>
-                      <p className="m-0 text-sm font-bold text-[#F5F5F5]">{item.title}</p>
-                      <p className="mb-0 mt-0.5 text-xs text-[#A1A1AA]">{item.description}</p>
+            {attentionItems.length ? (
+              <ul className="m-0 divide-y divide-white/[0.06] p-0">
+                {attentionItems.map((item) => (
+                  <li key={item.key} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-start gap-3">
+                      <span className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${item.tone === "rose" ? "bg-[#FF727D]" : item.tone === "amber" ? "bg-amber-300" : "bg-[#85858F]"}`} />
+                      <div>
+                        <p className="m-0 text-sm font-bold text-[#F5F5F5]">{item.title}</p>
+                        <p className="mb-0 mt-0.5 text-xs text-[#A1A1AA]">{item.description}</p>
+                      </div>
                     </div>
-                  </div>
-                  <Link to={item.to} className="ml-5 inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#FF727D] no-underline hover:text-white sm:ml-0">{item.action} <OverviewIcon name="arrow" className="h-4 w-4" /></Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="px-5 py-6">
-              <p className="m-0 text-sm font-bold text-emerald-300">Everything is running smoothly.</p>
-            </div>
-          )}
-          <div className="border-t border-white/[0.07] px-4 py-3 text-xs text-[#85858F] sm:px-5">
-            Inventory thresholds are not configured in the current inventory data, so low-stock and out-of-stock alerts cannot be calculated.
-            {" "}<Link to="/staff/inventory" className="font-bold text-[#FF727D] no-underline hover:text-white">Review inventory</Link>
-          </div>
-        </section>
-
-        <p className="m-0 text-center text-[11px] text-[#686872]">Sales are calculated from saved order records; cancelled orders are excluded.</p>
+                    <Link to={item.to} className="ml-5 inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#FF727D] no-underline hover:text-white sm:ml-0">{item.action} <OverviewIcon name="arrow" className="h-4 w-4" /></Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="px-5 py-6">
+                <p className="m-0 text-sm font-bold text-emerald-300">Everything is running smoothly.</p>
+              </div>
+            )}
+          </section>
+        </div>
       </div>
     </main>
   );

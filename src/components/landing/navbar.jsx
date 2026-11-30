@@ -174,7 +174,7 @@ function AppNavbar() {
   return (
     <>
       <nav ref={navRef} className="sticky top-0 z-40 bg-transparent py-2.5">
-        <div className="relative mx-auto flex w-full max-w-7xl flex-wrap items-center justify-end gap-x-3 px-5 sm:px-6 lg:px-5">
+        <div className="relative mx-auto flex w-full flex-wrap items-center justify-end gap-x-3 px-3 sm:px-4 lg:px-6 2xl:px-4">
           <button
             type="button"
             aria-expanded={showLogin}
