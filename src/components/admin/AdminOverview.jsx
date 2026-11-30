@@ -335,8 +335,6 @@ export default function AdminOverview() {
       }
     };
 
-    setLocalOrders(readOrders());
-
     loadEmployeeOrders()
       .then((loadedOrders) => {
         if (active) {
@@ -454,12 +452,14 @@ export default function AdminOverview() {
         });
       });
     return [...quantityByProduct.values()]
-      .sort((left, right) => right.quantity - left.quantity);
+      .sort((left, right) => right.quantity - left.quantity)
+      .slice(0, 3);
   }, [orders, periodData.range]);
 
   const recentOrders = useMemo(
     () => [...orders]
-      .sort((left, right) => (getOrderDate(right)?.getTime() || 0) - (getOrderDate(left)?.getTime() || 0)),
+      .sort((left, right) => (getOrderDate(right)?.getTime() || 0) - (getOrderDate(left)?.getTime() || 0))
+      .slice(0, 3),
     [orders],
   );
 
@@ -567,16 +567,16 @@ export default function AdminOverview() {
 
   return (
     <main className="admin-page-shell text-[var(--color-primary-text)] lg:h-full lg:!pb-0">
-      <div className="grid items-start gap-2 lg:grid-cols-[3fr_2fr]">
-        <div className="order-1 min-w-0 space-y-2 lg:col-span-1">
-        <section aria-label="Business statistics" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(320px,2fr)]">
+        <div className="order-1 min-w-0 space-y-3 lg:col-span-1">
+        <section aria-label="Business statistics" className="grid grid-cols-2 gap-2 lg:grid-cols-5">
           {ordersLoading
             ? summaryCards.map((card) => <div key={card.title} className="rounded-2xl border border-white/[0.07] bg-[#141419] p-3 shadow-sm shadow-black/10 sm:p-4"><Skeleton className="h-4 w-28" /><Skeleton className="mt-4 h-7 w-24" /><Skeleton className="mt-2 h-3 w-36" /></div>)
             : summaryCards.map((card) => <SummaryCard key={card.title} {...card} />)}
         </section>
 
-        <section aria-labelledby="sales-heading" className="min-w-0 rounded-2xl border border-white/[0.07] bg-[#141419] p-4 shadow-sm shadow-black/10">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <section aria-labelledby="sales-heading" className="min-w-0 rounded-2xl border border-white/[0.07] bg-[#141419] p-3 shadow-sm shadow-black/10 sm:p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <h3 id="sales-heading" className="m-0 text-lg font-bold text-[#F5F5F5]">Sales Performance</h3>
               <p className="mb-0 mt-1 text-xs text-[#85858F]">{salesPeriodLabel} · Asia/Manila time</p>
@@ -594,7 +594,7 @@ export default function AdminOverview() {
               ))}
             </div>
           </div>
-          <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
+          <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="m-0 text-2xl font-extrabold tracking-tight text-[#F5F5F5]">{formatMoney(periodData.total)}</p>
               <p className="mb-0 mt-1 text-xs font-medium text-[#85858F]">Net order value · cancelled orders excluded</p>
@@ -605,7 +605,7 @@ export default function AdminOverview() {
                 : <><span className={trend >= 0 ? "text-emerald-300" : "text-[#FF727D]"}>{trend >= 0 ? "+" : ""}{trend.toFixed(1)}%</span> {comparisonLabel}</>}
             </p>
           </div>
-          <div className="mt-4 pb-1">
+          <div className="mt-3 pb-1">
             <div role="img" aria-label={`${salesPeriodLabel} sales chart`} className="flex h-32 items-end gap-1.5 border-b border-white/[0.08] px-1 sm:gap-2 lg:h-[5.75rem]">
               {ordersLoading ? Array.from({ length: 7 }, (_, index) => <Skeleton key={index} className="h-32 flex-1" />) : periodData.bins.map((bin, index) => (
                 <div key={`${bin.title}-${index}`} aria-label={`${bin.title}: ${formatMoney(bin.amount)}`} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
@@ -621,12 +621,12 @@ export default function AdminOverview() {
         </section>
 
         <section aria-labelledby="recent-orders-heading" className="min-w-0 rounded-2xl border border-white/[0.07] bg-[#141419] shadow-sm shadow-black/10">
-          <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] px-4 py-3">
+          <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] px-4 py-2.5">
             <h3 id="recent-orders-heading" className="text-base font-bold text-[#F5F5F5]">Recent Orders</h3>
             <Link to="/staff/orders" className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#FF727D] no-underline hover:text-white">View all <OverviewIcon name="arrow" className="h-4 w-4" /></Link>
           </div>
-          {ordersLoading ? <div className="space-y-3 p-5"><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /></div> : recentOrders.length === 0 ? (
-            <div className="px-5 py-10 text-center">
+          {ordersLoading ? <div className="space-y-2 p-4"><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /></div> : recentOrders.length === 0 ? (
+            <div className="px-5 py-7 text-center">
               <p className="m-0 text-sm font-bold text-[#D1D1D6]">No orders yet</p>
               <p className="mb-0 mt-1 text-xs text-[#85858F]">New customer orders will appear here.</p>
             </div>
@@ -673,16 +673,30 @@ export default function AdminOverview() {
         */}
 
         </div>
-          <div className="order-3 min-w-0 space-y-2 lg:col-span-1">
-          <section aria-labelledby="weekly-hours-heading" className="rounded-2xl border border-white/[0.07] bg-[#141419] p-4 shadow-sm shadow-black/10">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="order-3 min-w-0 space-y-3 lg:col-span-1">
+          <section aria-labelledby="weekly-hours-heading" className="rounded-2xl border border-white/[0.07] bg-[#141419] p-3 shadow-sm shadow-black/10 sm:p-4">
+            <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
               <h2 id="weekly-hours-heading" className="m-0 text-sm font-bold text-[#D1D1D6]">Shop Operating Hours</h2>
               <Link to="/staff/settings" className="text-xs font-semibold text-[#FF727D] no-underline hover:text-white">Manage hours</Link>
             </div>
+            <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <span className={`inline-flex items-center gap-1.5 font-bold ${storeStatus === "open" ? "text-emerald-300" : "text-[#FF727D]"}`}>
+                <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${storeStatus === "open" ? "bg-emerald-300" : "bg-[#FF727D]"}`} />
+                {storeStatus === null ? "Store status unavailable" : storeStatus === "open" ? "Store open" : "Store closed"}
+              </span>
+              <span className="text-[#A1A1AA]">Today: {todayHours}</span>
+            </div>
             {!scheduleLoaded ? (
-              <p className="m-0 text-xs text-[#85858F]">Loading schedule…</p>
+              <div aria-busy="true" aria-label="Loading operating schedule" className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {SCHEDULE_DAYS.map((day) => (
+                  <div key={day} className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-[#101016] px-2.5 py-1.5">
+                    <Skeleton className="h-3 w-16" />
+                    <Skeleton className="h-3 w-24" />
+                  </div>
+                ))}
+              </div>
             ) : schedule ? (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                 {SCHEDULE_DAYS.map((day) => {
                   const entry = schedule[day];
                   const hours = entry
@@ -691,9 +705,9 @@ export default function AdminOverview() {
                       : "Closed"
                     : "Hours not set";
                   return (
-                    <div key={day} className="rounded-xl border border-white/[0.06] bg-[#101016] px-3 py-2.5">
+                    <div key={day} className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-[#101016] px-2.5 py-1.5">
                       <p className="m-0 text-xs font-semibold text-[#A1A1AA]">{day}</p>
-                      <p className="mb-0 mt-1 text-xs font-bold text-white">{hours}</p>
+                      <p className="m-0 text-right text-xs font-bold text-white">{hours}</p>
                     </div>
                   );
                 })}
@@ -705,19 +719,19 @@ export default function AdminOverview() {
 
           <section aria-labelledby="best-selling-heading" className="min-w-0 rounded-2xl border border-white/[0.07] bg-[#141419] shadow-sm shadow-black/10">
             <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] px-4 py-3">
-                <h3 id="best-selling-heading" className="m-0 text-base font- text-[#F5F5F5]">Best-Selling Items</h3>
+                <h3 id="best-selling-heading" className="m-0 text-base font-bold text-[#F5F5F5]">Best-Selling Items</h3>
               <Link to="/staff/menu" className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#FF727D] no-underline hover:text-white">Menu catalog <OverviewIcon name="arrow" className="h-4 w-4" /></Link>
             </div>
             {bestSellingItems.length ? (
               <ol className="m-0 list-none divide-y divide-white/[0.06] p-0">
                 {bestSellingItems.map((item, index) => (
-                  <li key={`${item.name}-${index}`} className="flex items-center gap-3 px-4 py-2.5">
+                  <li key={`${item.name}-${index}`} className="flex items-center gap-2.5 px-4 py-2">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#202027] text-xs font-extrabold text-[#A1A1AA]">{index + 1}</span>
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#202027]">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#202027]">
                       {item.image ? <ImageWithSkeleton src={item.image} alt="" className="h-full w-full object-contain p-1" /> : <OverviewIcon name="inventory" className="h-5 w-5 text-[#85858F]" />}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="m-0 truncate text-sm font-bold text-[#F5F5F5]">{item.name}</p>
+                      <p className="m-0 break-words text-sm font-bold text-[#F5F5F5]">{item.name}</p>
                       <p className="mb-0 mt-1 text-xs text-[#A1A1AA]">{item.quantity} {item.quantity === 1 ? "unit" : "units"} sold</p>
                     </div>
                     <p className="m-0 whitespace-nowrap text-xs font-extrabold text-[#D1D1D6]">{formatMoney(item.revenue)}</p>
@@ -725,7 +739,7 @@ export default function AdminOverview() {
                 ))}
               </ol>
             ) : (
-              <div className="px-5 py-10 text-center">
+              <div className="px-5 py-7 text-center">
                 <p className="m-0 text-sm font-bold text-[#D1D1D6]">No item sales in this period</p>
                 <p className="mb-0 mt-1 text-xs text-[#85858F]">Best sellers will appear when orders include item details.</p>
               </div>
@@ -741,7 +755,7 @@ export default function AdminOverview() {
             {attentionItems.length ? (
               <ul className="m-0 divide-y divide-white/[0.06] p-0">
                 {attentionItems.map((item) => (
-                  <li key={item.key} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                  <li key={item.key} className="flex flex-col gap-1.5 px-4 py-2 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-start gap-3">
                       <span className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${item.tone === "rose" ? "bg-[#FF727D]" : item.tone === "amber" ? "bg-amber-300" : "bg-[#85858F]"}`} />
                       <div>

@@ -23,6 +23,7 @@ import {
   saveInventoryState,
 } from "../../data/inventoryStorage";
 import { showConfirm, showSuccess } from "../../utils/swal";
+import { Skeleton } from "../common/Skeleton";
 
 const emptyDraft = {
   name: "",
@@ -520,7 +521,17 @@ export default function AdminInventoryOverview({ view = "overview" }) {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan="6" className="px-4 py-10 text-center text-sm text-[#A1A1AA]">Loading inventory…</td></tr>
+              <>
+                {Array.from({ length: 5 }, (_, index) => (
+                  <tr key={index} aria-hidden="true" className="border-b border-white/[0.05]">
+                    {Array.from({ length: 6 }, (_, cellIndex) => (
+                      <td key={cellIndex} className="px-3 py-3">
+                        <Skeleton className={`h-3 ${cellIndex === 0 ? "w-36" : cellIndex === 5 ? "ml-auto w-16" : "w-24"}`} />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </>
             ) : filteredItems.length === 0 ? (
               <tr>
                 <td colSpan="6" className="px-4 py-12 text-center">

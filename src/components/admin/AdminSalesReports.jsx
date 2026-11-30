@@ -10,6 +10,7 @@ import {
   EXPENSES_UPDATED_EVENT,
   readExpenses,
 } from "../../data/expensesStorage";
+import { Skeleton } from "../common/Skeleton";
 
 const businessDateFormatter = new Intl.DateTimeFormat("en-PH", {
   timeZone: "Asia/Manila",
@@ -385,12 +386,12 @@ export default function AdminSalesReports() {
             />
             <MetricCard
               label="Recorded expenses"
-              value={expensesLoading || expensesError ? "—" : formatMoney(report.totalExpenses)}
-              detail={expensesLoading ? "Loading expenses…" : `${report.expenses.length} expense records in range`}
+              value={expensesLoading ? <Skeleton className="h-8 w-28" /> : expensesError ? "—" : formatMoney(report.totalExpenses)}
+              detail={expensesLoading ? <Skeleton className="mt-2 h-3 w-36" /> : `${report.expenses.length} expense records in range`}
             />
             <MetricCard
               label="Estimated net income"
-              value={expensesLoading || expensesError ? "—" : formatMoney(report.netIncome)}
+              value={expensesLoading ? <Skeleton className="h-8 w-28" /> : expensesError ? "—" : formatMoney(report.netIncome)}
               detail="Net sales minus recorded expenses"
             />
             <MetricCard
@@ -481,7 +482,21 @@ export default function AdminSalesReports() {
           <section className="rounded-2xl border border-white/[0.07] bg-[#141419] p-4 sm:p-5">
             <h3 className="m-0 text-base font-extrabold">Expenses in range</h3>
             {expensesLoading ? (
-              <p className="mb-0 mt-4 text-sm text-[#A1A1AA]">Loading expenses…</p>
+              <div aria-busy="true" aria-label="Loading expenses" className="mt-4 overflow-x-auto">
+                <table className="w-full min-w-[700px] text-left text-sm">
+                  <tbody>
+                    {Array.from({ length: 5 }, (_, rowIndex) => (
+                      <tr key={rowIndex} className="border-t border-white/[0.06]">
+                        {Array.from({ length: 6 }, (_, cellIndex) => (
+                          <td key={cellIndex} className="py-3 pr-3">
+                            <Skeleton className={`h-3 ${cellIndex === 2 ? "w-40" : cellIndex === 4 ? "ml-auto w-20" : "w-24"}`} />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             ) : expensesError ? (
               <p className="mb-0 mt-4 text-sm text-rose-200">
                 Expense records are unavailable.

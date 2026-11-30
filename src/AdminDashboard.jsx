@@ -10,7 +10,7 @@ import {
   saveOrders,
 } from "./data/orderStorage";
 import { deductOrderRecipeStock } from "./data/inventoryStorage";
-import { ImageWithSkeleton } from "./components/common/Skeleton";
+import { ImageWithSkeleton, Skeleton } from "./components/common/Skeleton";
 import { showConfirm, showError, showSuccess, showWarning } from "./utils/swal";
 import AdminMenuCatalog from "./components/admin/AdminMenuCatalog";
 import { useEmployeeAuth } from "./auth/employeeAuthContext";
@@ -278,7 +278,12 @@ function PaymentHistoryPanel({ order, payments, loading, error, expanded, onTogg
       </button>
       {expanded && (
         <div className="mt-2 space-y-2 rounded-lg bg-[#141419] p-2 text-[10px]">
-          {loading && <p className="m-0 text-[#85858F]">Loading payment history…</p>}
+          {loading && (
+            <div aria-busy="true" aria-label="Loading payment history" className="space-y-2">
+              <Skeleton className="h-3 w-3/4" />
+              <Skeleton className="h-3 w-1/2" />
+            </div>
+          )}
           {!loading && error && <p className="m-0 text-red-300">{error}</p>}
           {!loading && !error && payments.length === 0 && (
             <p className="m-0 text-[#85858F]">No payment attempts recorded.</p>
@@ -302,13 +307,77 @@ function PaymentHistoryPanel({ order, payments, loading, error, expanded, onTogg
   );
 }
 
+function OrderTableSkeleton({ mobile = false }) {
+  if (mobile) {
+    return (
+      <div aria-busy="true" aria-label="Loading orders" className="space-y-3 p-4">
+        {Array.from({ length: 3 }, (_, index) => (
+          <article key={index} className="rounded-xl border border-white/[0.07] bg-[#1B1B22] p-4">
+            <div className="flex items-center justify-between gap-3">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-4 w-20 rounded-full" />
+            </div>
+            <Skeleton className="mt-3 h-3 w-2/3" />
+            <Skeleton className="mt-2 h-3 w-1/2" />
+            <Skeleton className="mt-4 h-8 w-full rounded-lg" />
+          </article>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div aria-busy="true" aria-label="Loading orders" className="overflow-x-auto">
+      <table className="w-full border-collapse">
+        <tbody>
+          {Array.from({ length: 4 }, (_, rowIndex) => (
+            <tr key={rowIndex} className="border-t border-white/[0.05]">
+              {Array.from({ length: 9 }, (_, cellIndex) => (
+                <td key={cellIndex} className="px-4 py-4">
+                  <Skeleton className={`h-3 ${cellIndex === 0 ? "w-20" : cellIndex === 8 ? "ml-auto w-16" : "w-full max-w-24"}`} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function PaymentReviewSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading payment reviews" className="mt-4 space-y-3">
+      {Array.from({ length: 2 }, (_, index) => (
+        <article key={index} className="rounded-xl border border-white/[0.07] bg-[#1B1B22] p-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-3 w-32" />
+              <Skeleton className="h-3 w-48 max-w-full" />
+              <Skeleton className="h-3 w-40 max-w-full" />
+              <Skeleton className="h-3 w-36 max-w-full" />
+            </div>
+            <div className="flex gap-2">
+              <Skeleton className="h-8 w-20 rounded-lg" />
+              <Skeleton className="h-8 w-16 rounded-lg" />
+              <Skeleton className="h-8 w-16 rounded-lg" />
+            </div>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
+
 function AdminDashboard({ embedded = false, page = "overview", showPageHeading = true }) {
   const navigate = useNavigate();
   const { signOut } = useEmployeeAuth();
   const [localOrders, setLocalOrders] = useState(readOrders);
   const [serverOrders, setServerOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(true);
   const [serverOrderError, setServerOrderError] = useState("");
   const [paymentReviews, setPaymentReviews] = useState([]);
+  const [paymentReviewsLoading, setPaymentReviewsLoading] = useState(true);
   const [paymentReviewError, setPaymentReviewError] = useState("");
   const [paymentProofUrls, setPaymentProofUrls] = useState({});
   const [paymentHistoryState, setPaymentHistoryState] = useState(createPaymentHistoryState);
@@ -419,6 +488,11 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
         if (!mounted) return;
         setServerOrderError(error.message || "Orders could not be loaded.");
         setPaymentReviewError(error.message || "Payment reviews could not be loaded.");
+      })
+      .finally(() => {
+        if (!mounted) return;
+        setOrdersLoading(false);
+        setPaymentReviewsLoading(false);
       });
     window.addEventListener("storage", syncOrders);
     window.addEventListener(ORDERS_UPDATED_EVENT, syncOrders);
@@ -1322,7 +1396,9 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                 </div>
                 <span className="rounded-full bg-amber-400/10 px-2.5 py-1 text-[10px] font-bold text-amber-200">{paymentReviews.length} pending</span>
               </div>
-              {paymentReviews.length === 0 ? (
+              {paymentReviewsLoading ? (
+                <PaymentReviewSkeleton />
+              ) : paymentReviews.length === 0 ? (
                 <p className="mb-0 mt-4 text-xs text-[#85858F]">No GCash payments are waiting for review.</p>
               ) : (
                 <div className="mt-4 space-y-3">
@@ -1358,7 +1434,16 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
               )}
             </div>
 
-            {filteredOrders.length === 0 ? (
+            {ordersLoading ? (
+              <>
+                <div className="hidden md:block">
+                  <OrderTableSkeleton />
+                </div>
+                <div className="md:hidden">
+                  <OrderTableSkeleton mobile />
+                </div>
+              </>
+            ) : filteredOrders.length === 0 ? (
               <div className="px-5 py-12 text-center sm:px-6">
                 <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#202027] text-[#92929B]">
                   <Icon name="orders" className="h-6 w-6" />
