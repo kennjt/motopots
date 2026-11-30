@@ -807,9 +807,6 @@ function CustomerDashboard() {
                           <span className="font-medium tracking-normal text-[#D1D1D6]">
                             — Sorry, we're currently closed and not accepting
                             orders.
-                            {nextOpening
-                              ? ` Next opening: ${nextOpening}.`
-                              : ""}
                           </span>
                         )}
                       </div>
