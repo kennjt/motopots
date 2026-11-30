@@ -80,6 +80,17 @@ function safePaymentReviewError(error: unknown) {
   return "The payment review could not be completed. Please try again.";
 }
 
+function safeDeliveryStatusError(error: unknown) {
+  const code = typeof error === "object" && error !== null && "code" in error
+    ? String((error as { code?: unknown }).code || "")
+    : "";
+  if (code === "42501") return "You are not authorized to update delivery status.";
+  if (code === "P0002") return "The delivery record could not be found.";
+  if (code === "22023") return "The delivery status is invalid.";
+  if (code === "55000") return "That delivery status transition is not allowed.";
+  return "The delivery status could not be saved. Please try again.";
+}
+
 async function handle(request: Request) {
   const origin = request.headers.get("origin");
   if (origin && !allowedOrigins.includes(origin)) return respond(request, 403, { error: "Origin is not allowed." });
@@ -112,6 +123,21 @@ async function handle(request: Request) {
       }
       return respond(request, 200, { success: true, reviews: Array.isArray(reviews) ? reviews : [] });
     }
+    if (body.action === "list_payment_history") {
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      if (typeof body.orderId !== "string" || !uuidPattern.test(body.orderId)) {
+        return respond(request, 400, { error: "A valid order is required." });
+      }
+      const { data: payments, error: historyError } = await admin.rpc("list_employee_payment_history", {
+        p_auth_user_id: authData.user.id,
+        p_order_id: body.orderId,
+      });
+      if (historyError) {
+        console.error("Employee payment-history retrieval failed", historyError);
+        return respond(request, 400, { error: safePaymentReviewError(historyError) });
+      }
+      return respond(request, 200, { success: true, payments: Array.isArray(payments) ? payments : [] });
+    }
     if (body.action === "get_payment_proof_url") {
       if (typeof body.orderId !== "string" || typeof body.paymentId !== "string") {
         return respond(request, 400, { error: "A valid order and payment are required." });
@@ -133,6 +159,23 @@ async function handle(request: Request) {
         return respond(request, 400, { error: "The payment proof could not be opened. Please try again." });
       }
       return respond(request, 200, { success: true, url: signed.signedUrl });
+    }
+    if (body.action === "set_delivery_status") {
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      const deliveryStatuses = ["Pending", "Preparing", "Ready for Delivery", "Out for Delivery", "Delivered"];
+      if (typeof body.orderId !== "string" || !uuidPattern.test(body.orderId) || typeof body.deliveryStatus !== "string" || !deliveryStatuses.includes(body.deliveryStatus)) {
+        return respond(request, 400, { error: "A valid delivery status request is required." });
+      }
+      const { data, error } = await admin.rpc("set_employee_delivery_status", {
+        p_auth_user_id: authData.user.id,
+        p_order_id: body.orderId,
+        p_delivery_status: body.deliveryStatus,
+      });
+      if (error) {
+        console.error("Employee delivery-status update failed", error);
+        return respond(request, 400, { error: safeDeliveryStatusError(error) });
+      }
+      return respond(request, 200, { success: true, delivery: data });
     }
     if (body.action === "resolve_gcash_payment") {
       if (typeof body.orderId !== "string" || typeof body.paymentId !== "string" || !["approve", "reject"].includes(String(body.decision))) {

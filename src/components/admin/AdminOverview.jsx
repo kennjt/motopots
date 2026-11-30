@@ -578,7 +578,7 @@ export default function AdminOverview() {
         <section aria-labelledby="sales-heading" className="min-w-0 rounded-2xl border border-white/[0.07] bg-[#141419] p-4 shadow-sm shadow-black/10">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <h3 id="sales-heading" className="m-0 text-lg font-extrabold text-[#F5F5F5]">Sales Performance</h3>
+              <h3 id="sales-heading" className="m-0 text-lg font-bold text-[#F5F5F5]">Sales Performance</h3>
               <p className="mb-0 mt-1 text-xs text-[#85858F]">{salesPeriodLabel} · Asia/Manila time</p>
               <Link to="/staff/sales-reports" className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-[#FF727D] no-underline hover:text-white">View sales reports <OverviewIcon name="arrow" className="h-4 w-4" /></Link>
             </div>
@@ -622,7 +622,7 @@ export default function AdminOverview() {
 
         <section aria-labelledby="recent-orders-heading" className="min-w-0 rounded-2xl border border-white/[0.07] bg-[#141419] shadow-sm shadow-black/10">
           <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] px-4 py-3">
-            <h3 id="recent-orders-heading" className="text-base font-extrabold text-[#F5F5F5]">Recent Orders</h3>
+            <h3 id="recent-orders-heading" className="text-base font-bold text-[#F5F5F5]">Recent Orders</h3>
             <Link to="/staff/orders" className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#FF727D] no-underline hover:text-white">View all <OverviewIcon name="arrow" className="h-4 w-4" /></Link>
           </div>
           {ordersLoading ? <div className="space-y-3 p-5"><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /></div> : recentOrders.length === 0 ? (
@@ -705,7 +705,7 @@ export default function AdminOverview() {
 
           <section aria-labelledby="best-selling-heading" className="min-w-0 rounded-2xl border border-white/[0.07] bg-[#141419] shadow-sm shadow-black/10">
             <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] px-4 py-3">
-                <h3 id="best-selling-heading" className="m-0 text-base font-extrabold text-[#F5F5F5]">Best-Selling Items</h3>
+                <h3 id="best-selling-heading" className="m-0 text-base font- text-[#F5F5F5]">Best-Selling Items</h3>
               <Link to="/staff/menu" className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#FF727D] no-underline hover:text-white">Menu catalog <OverviewIcon name="arrow" className="h-4 w-4" /></Link>
             </div>
             {bestSellingItems.length ? (
@@ -735,8 +735,7 @@ export default function AdminOverview() {
             <div className="flex items-center gap-2 border-b border-white/[0.07] px-4 py-3">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-400/10 text-amber-300"><OverviewIcon name="alert" className="h-4 w-4" /></span>
               <div>
-                <h3 id="attention-heading" className="m-0 text-base font-extrabold text-[#F5F5F5]">Needs Attention</h3>
-                <p className="mb-0 mt-0.5 text-xs text-[#85858F]">Actionable items requiring follow-up</p>
+                <h3 id="attention-heading" className="m-0 text-base font-bold text-[#F5F5F5]">Needs Attention</h3>
               </div>
             </div>
             {attentionItems.length ? (

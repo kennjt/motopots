@@ -15,13 +15,25 @@ import { showConfirm, showError, showSuccess, showWarning } from "./utils/swal";
 import AdminMenuCatalog from "./components/admin/AdminMenuCatalog";
 import { useEmployeeAuth } from "./auth/employeeAuthContext";
 import {
+  beginPaymentHistoryLoad,
+  completePaymentHistoryLoad,
+  createPaymentHistoryState,
+  failPaymentHistoryLoad,
+  invalidatePaymentHistory,
+  togglePaymentHistoryExpanded,
+} from "./data/paymentHistoryState";
+import {
   getEmployeePaymentProofUrl,
+  getNextDeliveryStatus,
+  getNextEmployeeDeliveryStatus,
+  loadEmployeePaymentHistory,
   loadEmployeeOrders,
   loadEmployeePaymentReviews,
   markEmployeeCashPaymentPaid,
   resolveEmployeeCancellation,
   resolveEmployeeGcashPayment,
   setEmployeeOrderStatus,
+  setEmployeeDeliveryStatus,
   setOrderDeliveryFee,
 } from "./data/employeeOrderService";
 
@@ -143,6 +155,10 @@ function getOrderStatus(order) {
   return order.orderStatus || order.status || "Pending";
 }
 
+function getDeliveryStatus(order) {
+  return order.deliveryStatus || "Pending";
+}
+
 function getCustomerName(order) {
   if (typeof order.customer === "string") return order.customer;
   return order.customer?.name || "Guest customer";
@@ -248,6 +264,44 @@ function canMarkCashPaymentPaid(order) {
   );
 }
 
+function PaymentHistoryPanel({ order, payments, loading, error, expanded, onToggle }) {
+  if (!order.orderId) return null;
+  return (
+    <div className="mt-2">
+      <button
+        type="button"
+        onClick={() => onToggle(order.orderId)}
+        aria-expanded={expanded}
+        className="text-[10px] font-bold text-[#FF929A] hover:text-white"
+      >
+        {expanded ? "Hide payment history" : "View payment history"}
+      </button>
+      {expanded && (
+        <div className="mt-2 space-y-2 rounded-lg bg-[#141419] p-2 text-[10px]">
+          {loading && <p className="m-0 text-[#85858F]">Loading payment history…</p>}
+          {!loading && error && <p className="m-0 text-red-300">{error}</p>}
+          {!loading && !error && payments.length === 0 && (
+            <p className="m-0 text-[#85858F]">No payment attempts recorded.</p>
+          )}
+          {!loading && !error && payments.map((payment) => (
+            <div key={payment.paymentId} className="border-b border-white/[0.06] pb-2 last:border-0 last:pb-0">
+              <div className="flex flex-wrap justify-between gap-2 font-bold text-[#D1D1D6]">
+                <span>{payment.paymentMethod || "Payment"} · {payment.paymentStatus || "Unknown"}</span>
+                <span>{formatMoney(Number(payment.amount) || 0)}</span>
+              </div>
+              <p className="m-0 mt-1 text-[#85858F]">
+                {payment.createdAt ? new Date(payment.createdAt).toLocaleString() : "Date unavailable"}
+                {payment.paymentReference ? ` · Ref: ${payment.paymentReference}` : ""}
+              </p>
+              {payment.paidAt && <p className="m-0 text-[#85858F]">Paid: {new Date(payment.paidAt).toLocaleString()}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AdminDashboard({ embedded = false, page = "overview", showPageHeading = true }) {
   const navigate = useNavigate();
   const { signOut } = useEmployeeAuth();
@@ -257,6 +311,7 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
   const [paymentReviews, setPaymentReviews] = useState([]);
   const [paymentReviewError, setPaymentReviewError] = useState("");
   const [paymentProofUrls, setPaymentProofUrls] = useState({});
+  const [paymentHistoryState, setPaymentHistoryState] = useState(createPaymentHistoryState);
   const [loadingPaymentProof, setLoadingPaymentProof] = useState(null);
   const [savingPaymentDecision, setSavingPaymentDecision] = useState(null);
   const [savingCashPayment, setSavingCashPayment] = useState(null);
@@ -269,6 +324,7 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
   const [savingStatus, setSavingStatus] = useState(false);
   const [deliveryFeeDrafts, setDeliveryFeeDrafts] = useState({});
   const [savingDeliveryFee, setSavingDeliveryFee] = useState(null);
+  const [savingDeliveryStatus, setSavingDeliveryStatus] = useState(null);
   const [activeSection, setActiveSection] = useState("overview");
   const mainRef = useRef(null);
   const orders = useMemo(
@@ -646,6 +702,39 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
     }
   };
 
+  const saveDeliveryStatus = async (order) => {
+    if (!order.orderId) {
+      showError("Delivery status unavailable", "This legacy order has no Supabase order ID.");
+      return;
+    }
+    const currentStatus = getDeliveryStatus(order);
+    const nextStatus = getNextDeliveryStatus(currentStatus);
+    if (!nextStatus) return;
+    setSavingDeliveryStatus(order.id);
+    try {
+      const result = await setEmployeeDeliveryStatus(order.orderId, nextStatus);
+      setServerOrders((current) => current.map((serverOrder) => (
+        String(serverOrder.orderId) === String(order.orderId)
+          ? { ...serverOrder, deliveryStatus: result.deliveryStatus }
+          : serverOrder
+      )));
+      try {
+        const refreshedOrders = await loadEmployeeOrders();
+        setServerOrders(refreshedOrders);
+      } catch (refreshError) {
+        showWarning(
+          "Delivery status updated",
+          `The status changed to ${result.deliveryStatus}, but the order list could not refresh. ${refreshError.message || "Please reload the page."}`,
+        );
+      }
+      showSuccess("Delivery status updated", `Status: ${result.deliveryStatus}`);
+    } catch (error) {
+      showError("Delivery status could not be saved", error.message || "Please try again.");
+    } finally {
+      setSavingDeliveryStatus(null);
+    }
+  };
+
   const openPaymentProof = async (review) => {
     if (paymentProofUrls[review.paymentId] || loadingPaymentProof === review.paymentId) return;
     setLoadingPaymentProof(review.paymentId);
@@ -659,11 +748,52 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
     }
   };
 
+  const togglePaymentHistory = async (orderId) => {
+    if (paymentHistoryState.expanded[orderId]) {
+      setPaymentHistoryState((current) => togglePaymentHistoryExpanded(current, orderId));
+      return;
+    }
+    setPaymentHistoryState((current) => togglePaymentHistoryExpanded(current, orderId));
+    if (paymentHistoryState.entries[orderId] || paymentHistoryState.loading[orderId]) return;
+    setPaymentHistoryState((current) => beginPaymentHistoryLoad(current, orderId));
+    try {
+      const payments = await loadEmployeePaymentHistory(orderId);
+      setPaymentHistoryState((current) => completePaymentHistoryLoad(current, orderId, payments));
+    } catch (error) {
+      setPaymentHistoryState((current) => failPaymentHistoryLoad(
+        current,
+        orderId,
+        error.message || "Payment history could not be loaded.",
+      ));
+    }
+  };
+
+  const refreshPaymentHistory = async (orderId) => {
+    setPaymentHistoryState((current) => beginPaymentHistoryLoad(current, orderId));
+    try {
+      const payments = await loadEmployeePaymentHistory(orderId);
+      setPaymentHistoryState((current) => completePaymentHistoryLoad(current, orderId, payments));
+    } catch (error) {
+      setPaymentHistoryState((current) => failPaymentHistoryLoad(
+        current,
+        orderId,
+        error.message || "Payment history could not be loaded.",
+      ));
+    }
+  };
+
+  const invalidateAffectedPaymentHistory = async (orderId) => {
+    const isExpanded = paymentHistoryState.expanded[orderId] === true;
+    setPaymentHistoryState((current) => invalidatePaymentHistory(current, orderId));
+    if (isExpanded) await refreshPaymentHistory(orderId);
+  };
+
   const decidePayment = async (review, decision) => {
     if (savingPaymentDecision) return;
     setSavingPaymentDecision(`${review.paymentId}:${decision}`);
     try {
       await resolveEmployeeGcashPayment(review.orderId, review.paymentId, decision);
+      await invalidateAffectedPaymentHistory(review.orderId);
       setPaymentReviews((current) => current.filter((item) => item.paymentId !== review.paymentId));
       setPaymentProofUrls((current) => {
         const next = { ...current };
@@ -706,6 +836,7 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
     setSavingCashPayment(order.paymentId);
     try {
       await markEmployeeCashPaymentPaid(order.orderId, order.paymentId);
+      await invalidateAffectedPaymentHistory(order.orderId);
       const refreshedOrders = await loadEmployeeOrders();
       setServerOrders(refreshedOrders);
       showSuccess("Cash payment confirmed", "The payment is now marked Paid.");
@@ -1305,10 +1436,19 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                               <p className="m-0 text-[10px] font-bold text-[#C5C5CC]">{order.paymentMethod || "Not recorded"}</p>
                               <p className="m-0 text-[10px] text-[#85858F]">{order.paymentStatus || "Not recorded"}</p>
                             </div>
+                            <PaymentHistoryPanel
+                              order={order}
+                              payments={paymentHistoryState.entries[order.orderId]?.payments || []}
+                              loading={paymentHistoryState.loading[order.orderId] === true}
+                              error={paymentHistoryState.entries[order.orderId]?.error}
+                              expanded={paymentHistoryState.expanded[order.orderId] === true}
+                              onToggle={togglePaymentHistory}
+                            />
                           </td>
                           <td className="px-4 py-4">
                             {order.orderType === "Delivery" ? (
-                              <div className="flex items-center gap-1">
+                              <>
+                                <div className="flex items-center gap-1">
                                 <input
                                   type="number"
                                   min="0"
@@ -1321,7 +1461,21 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                                 />
                                 <button type="button" onClick={() => saveDeliveryFee(order)} disabled={!order.orderId || savingDeliveryFee === order.id || order.deliveryFeeConfirmed === true} className="rounded-lg bg-[#E63946]/15 px-2 py-1.5 text-[10px] font-bold text-[#FF8A93] disabled:opacity-50">Save</button>
                                 <span className={`text-[10px] font-bold ${order.deliveryFeeConfirmed === true ? "text-emerald-300" : "text-yellow-200"}`}>{order.deliveryFeeConfirmed === true ? "Confirmed" : "Pending"}</span>
+                                </div>
+                              <div className="mt-2 space-y-1">
+                                <p className="m-0 text-[10px] font-bold text-[#C5C5CC]">Delivery: {getDeliveryStatus(order)}</p>
+                                {getNextEmployeeDeliveryStatus(order) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => saveDeliveryStatus(order)}
+                                    disabled={!order.orderId || savingDeliveryStatus === order.id}
+                                    className="rounded-lg bg-sky-400/10 px-2 py-1.5 text-[10px] font-bold text-sky-200 disabled:opacity-50"
+                                  >
+                                    {savingDeliveryStatus === order.id ? "Saving…" : `Set ${getNextEmployeeDeliveryStatus(order)}`}
+                                  </button>
+                                )}
                               </div>
+                              </>
                             ) : "—"}
                           </td>
                           <td className="px-4 py-4">
@@ -1437,6 +1591,19 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                           />
                           <button type="button" onClick={() => saveDeliveryFee(order)} disabled={!order.orderId || savingDeliveryFee === order.id || order.deliveryFeeConfirmed === true} className="rounded-lg bg-[#E63946]/15 px-2.5 py-1.5 font-bold text-[#FF8A93] disabled:opacity-50">Save</button>
                           <span className={`font-bold ${order.deliveryFeeConfirmed === true ? "text-emerald-300" : "text-yellow-200"}`}>{order.deliveryFeeConfirmed === true ? "Fee confirmed" : "Fee pending"}</span>
+                          <div className="w-full border-t border-white/[0.06] pt-2">
+                            <p className="m-0 font-bold text-[#C5C5CC]">Delivery: {getDeliveryStatus(order)}</p>
+                            {getNextEmployeeDeliveryStatus(order) && (
+                              <button
+                                type="button"
+                                onClick={() => saveDeliveryStatus(order)}
+                                disabled={!order.orderId || savingDeliveryStatus === order.id}
+                                className="mt-1 rounded-lg bg-sky-400/10 px-2.5 py-1.5 font-bold text-sky-200 disabled:opacity-50"
+                              >
+                                {savingDeliveryStatus === order.id ? "Saving…" : `Set ${getNextEmployeeDeliveryStatus(order)}`}
+                              </button>
+                            )}
+                          </div>
                         </div>
                       )}
                       <p className="mb-3 mt-3 text-[11px] text-[#9999A2]">
@@ -1446,6 +1613,14 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                       </p>
                       <div className="mb-3 rounded-lg bg-[#141419] p-3 text-[10px]">
                         <p className="m-0 font-bold text-[#D1D1D6]">Payment: {order.paymentMethod || "Not recorded"} · {order.paymentStatus || "Not recorded"}</p>
+                        <PaymentHistoryPanel
+                          order={order}
+                          payments={paymentHistoryState.entries[order.orderId]?.payments || []}
+                          loading={paymentHistoryState.loading[order.orderId] === true}
+                          error={paymentHistoryState.entries[order.orderId]?.error}
+                          expanded={paymentHistoryState.expanded[order.orderId] === true}
+                          onToggle={togglePaymentHistory}
+                        />
                         <p className="m-0 font-bold text-[#D1D1D6]">
                           Current status: {getOrderStatus(order)}
                         </p>

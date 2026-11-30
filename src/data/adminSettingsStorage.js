@@ -60,7 +60,35 @@ const getCurrentAuthUserId = async () => {
   return data.user.id;
 };
 
-const ensureStoreSettings = async (userId, availabilityMode) => {
+const getCurrentOwnerEmployeeId = async () => {
+  const authUserId = await getCurrentAuthUserId();
+  const { data: employee, error: employeeError } = await supabase
+    .from("employee")
+    .select("employee_id, role_id, status")
+    .eq("auth_user_id", authUserId)
+    .eq("status", "active")
+    .maybeSingle();
+
+  if (employeeError) throw employeeError;
+  if (!employee?.employee_id) {
+    throw new Error("The active employee account could not be verified.");
+  }
+
+  const { data: roleRecord, error: roleError } = await supabase
+    .from("role")
+    .select("role_name")
+    .eq("role_id", employee.role_id)
+    .maybeSingle();
+
+  if (roleError) throw roleError;
+  if (roleRecord?.role_name?.trim().toLowerCase() !== "owner") {
+    throw new Error("Only an active Owner can update store settings.");
+  }
+
+  return employee.employee_id;
+};
+
+const ensureStoreSettings = async (employeeId, availabilityMode) => {
   const existing = await getStoreSettings();
   if (existing?.store_settings_id) return existing;
 
@@ -76,7 +104,7 @@ const ensureStoreSettings = async (userId, availabilityMode) => {
       store_name: configuredName || DEFAULT_STORE_NAME,
       availability_mode: availabilityMode,
       status_message: null,
-      updated_by: userId,
+      updated_by: employeeId,
       updated_at: new Date().toISOString(),
     })
     .select("store_settings_id, store_name, availability_mode, status_message, updated_by, updated_at")
@@ -523,11 +551,11 @@ export const saveStoreStatus = async (status) => {
   const mode = availability.mode === "manual"
     ? availability.status.toUpperCase()
     : "AUTO";
-  const userId = await getCurrentAuthUserId();
-  const settings = await ensureStoreSettings(userId, mode);
+  const employeeId = await getCurrentOwnerEmployeeId();
+  const settings = await ensureStoreSettings(employeeId, mode);
   const { error: databaseError } = await supabase
     .from("store_settings")
-    .update({ availability_mode: mode, updated_by: userId, updated_at: new Date().toISOString() })
+    .update({ availability_mode: mode, updated_by: employeeId, updated_at: new Date().toISOString() })
     .eq("store_settings_id", settings.store_settings_id);
   if (databaseError) throw databaseError;
 
