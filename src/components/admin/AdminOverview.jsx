@@ -631,7 +631,7 @@ export default function AdminOverview() {
               <p className="mb-0 mt-1 text-xs text-[#85858F]">New customer orders will appear here.</p>
             </div>
           ) : (
-            <div className="max-h-[clamp(10rem,25.5vh,20rem)] overflow-y-auto">
+            <div>
               <table className="w-full table-fixed border-collapse text-left">
                 <thead><tr className="bg-[#1B1B22] text-[10px] font-extrabold uppercase tracking-wide text-[#85858F]">
                   <th className="px-4 py-2">Order ID</th><th className="px-3 py-2">Customer</th><th className="px-3 py-2">Date / time</th><th className="px-3 py-2">Total</th><th className="px-3 py-2">Payment</th><th className="px-4 py-2">Status</th>

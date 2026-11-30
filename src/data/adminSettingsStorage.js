@@ -11,6 +11,7 @@ const LEGACY_KEYS = {
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const STORE_TIME_ZONE = "Asia/Manila";
 const SCHEDULE_DAYS = WEEKDAYS.slice(1).concat(WEEKDAYS[0]);
+const DEFAULT_STORE_NAME = "Motopot's Food House";
 
 const formatDatabaseTime = (value) => {
   if (typeof value !== "string") return "";
@@ -59,6 +60,48 @@ const getCurrentAuthUserId = async () => {
   return data.user.id;
 };
 
+const ensureStoreSettings = async (userId, availabilityMode) => {
+  const existing = await getStoreSettings();
+  if (existing?.store_settings_id) return existing;
+
+  let configuredName;
+  try {
+    configuredName = localStorage.getItem("motopots-store-name")?.trim();
+  } catch (error) {
+    console.error("Unable to read the optional cached store name.", error);
+  }
+  const { data, error } = await supabase
+    .from("store_settings")
+    .insert({
+      store_name: configuredName || DEFAULT_STORE_NAME,
+      availability_mode: availabilityMode,
+      status_message: null,
+      updated_by: userId,
+      updated_at: new Date().toISOString(),
+    })
+    .select("store_settings_id, store_name, availability_mode, status_message, updated_by, updated_at")
+    .single();
+
+  if (!error && data) return data;
+
+  if (error?.code === "23505") {
+    const concurrentSettings = await getStoreSettings();
+    if (concurrentSettings?.store_settings_id) return concurrentSettings;
+  }
+
+  if (error) {
+    console.error("Unable to initialize store settings in Supabase.", {
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    });
+    throw error;
+  }
+
+  throw new Error("Supabase did not return the initialized store settings record.");
+};
+
 const getStoreDate = (date = new Date()) => {
   const parts = getClockParts(date);
   return `${parts.year}-${parts.month}-${parts.day}`;
@@ -83,6 +126,26 @@ const getSupabaseSchedule = async () => {
     .order("day_of_week");
   if (error) throw error;
   return createDatabaseSchedule(data);
+};
+
+const readLocalSchedule = async () => {
+  try {
+    const saved = await runStore("settings", "readonly", (store) => store.get("schedule"));
+    if (saved?.value) return validateSchedule(saved.value);
+    const legacy = readLocalJson(LEGACY_KEYS.schedule);
+    const normalized = validateSchedule(legacy);
+    if (normalized) await migrateSettingRecord("schedule", normalized);
+    return normalized;
+  } catch (error) {
+    const legacy = readLocalJson(LEGACY_KEYS.schedule);
+    if (legacy !== undefined) {
+      const normalized = validateSchedule(legacy);
+      await migrateSettingRecord("schedule", normalized);
+      return normalized;
+    }
+    if (isIndexedDbUnavailable(error)) return null;
+    throw error;
+  }
 };
 
 const runStore = async (storeName, mode, operation) => {
@@ -137,6 +200,20 @@ const migrateSettingRecord = async (id, value) => {
     await runStore("settings", "readwrite", (store) => store.put({ id, value }));
   } catch (error) {
     console.error(`Unable to migrate the saved ${id} setting to IndexedDB.`, error);
+  }
+};
+
+const cacheSettingBestEffort = async (id, value, legacyKey) => {
+  try {
+    await runStore("settings", "readwrite", (store) => store.put({ id, value }));
+  } catch (error) {
+    console.error(`Supabase save succeeded, but IndexedDB cache update failed for ${id}.`, error);
+  }
+
+  try {
+    writeLocalJson(legacyKey, value);
+  } catch (error) {
+    console.error(`Supabase save succeeded, but localStorage cache update failed for ${legacyKey}.`, error);
   }
 };
 
@@ -204,7 +281,23 @@ const getScheduledStatus = (schedule, date = new Date(), closure = null) => {
     : "closed";
 };
 
-const getNextScheduledTransition = (schedule, scheduledStatus, date = new Date()) => {
+const getNextScheduledTransition = (schedule, scheduledStatus, date = new Date(), closure = null) => {
+  if (closure) {
+    if (closure.is_closed) return null;
+    const clock = getClockParts(date);
+    const opening = formatDatabaseTime(closure.opening_time);
+    const closing = formatDatabaseTime(closure.closing_time);
+    const transitionTime = scheduledStatus === "open" ? closing : opening;
+    const minutes = timeToMinutes(transitionTime);
+    const currentMinutes = Number(clock.hour) * 60 + Number(clock.minute);
+    if (minutes === null || minutes <= currentMinutes) return null;
+    return {
+      action: scheduledStatus === "open" ? "close" : "open",
+      date: getStoreDate(date),
+      day: clock.weekday,
+      time: transitionTime,
+    };
+  }
   if (!schedule) return null;
   const clock = getClockParts(date);
   const currentMinutes = Number(clock.hour) * 60 + Number(clock.minute);
@@ -240,49 +333,66 @@ const normalizeAvailability = (value) => {
 };
 
 const emitStorageChange = (key, oldValue, newValue) => {
-  window.dispatchEvent(new StorageEvent("storage", {
-    key,
-    oldValue,
-    newValue,
-    storageArea: window.localStorage,
-  }));
+  let event;
+  try {
+    event = new StorageEvent("storage", {
+      key,
+      oldValue,
+      newValue,
+      storageArea: window.localStorage,
+    });
+  } catch (error) {
+    console.error("Unable to construct the store-status storage event.", error);
+  }
+
+  if (event) {
+    try {
+      window.dispatchEvent(event);
+    } catch (error) {
+      console.error("Unable to dispatch the store-status storage event.", error);
+    }
+  }
 };
 
 const publishStoreStatus = (status) => {
-  const oldValue = localStorage.getItem(LEGACY_KEYS.status);
-  localStorage.setItem(LEGACY_KEYS.status, status);
+  let oldValue = null;
+  try {
+    oldValue = localStorage.getItem(LEGACY_KEYS.status);
+  } catch (error) {
+    console.error("Unable to read the cached store status.", error);
+  }
+
+  try {
+    localStorage.setItem(LEGACY_KEYS.status, status);
+  } catch (error) {
+    console.error("Unable to cache the updated store status.", error);
+  }
+
   emitStorageChange(LEGACY_KEYS.status, oldValue, status);
-  window.dispatchEvent(new CustomEvent("motopots-store-status-updated", { detail: { status } }));
+  try {
+    window.dispatchEvent(new CustomEvent("motopots-store-status-updated", { detail: { status } }));
+  } catch (error) {
+    console.error("Unable to dispatch the store-status update event.", error);
+  }
 };
 
-export const readSchedule = async () => {
-  let databaseError;
+export const readScheduleWithSource = async () => {
   try {
-    const remote = await getSupabaseSchedule();
-    if (remote) return remote;
+    return { schedule: await getSupabaseSchedule(), source: "supabase", error: null };
   } catch (error) {
-    databaseError = error;
     console.error("Unable to read operating hours from Supabase.", error);
-  }
-
-  try {
-    const saved = await runStore("settings", "readonly", (store) => store.get("schedule"));
-    if (saved?.value) return validateSchedule(saved.value);
-    const legacy = readLocalJson(LEGACY_KEYS.schedule);
-    const normalized = validateSchedule(legacy);
-    if (normalized) await migrateSettingRecord("schedule", normalized);
-    return normalized;
-  } catch (error) {
-    const legacy = readLocalJson(LEGACY_KEYS.schedule);
-    if (legacy !== undefined) {
-      const normalized = validateSchedule(legacy);
-      await migrateSettingRecord("schedule", normalized);
-      return normalized;
+    try {
+      return { schedule: await readLocalSchedule(), source: "local-fallback", error };
+    } catch (fallbackError) {
+      if (isIndexedDbUnavailable(fallbackError)) {
+        return { schedule: null, source: "unavailable", error };
+      }
+      throw error;
     }
-    if (isIndexedDbUnavailable(error)) return null;
-    throw databaseError || error;
   }
 };
+
+export const readSchedule = async () => (await readScheduleWithSource()).schedule;
 
 export const saveSchedule = async (schedule) => {
   const normalized = validateSchedule(schedule);
@@ -299,26 +409,24 @@ export const saveSchedule = async (schedule) => {
     .upsert(rows, { onConflict: "day_of_week" });
   if (databaseError) throw databaseError;
 
+  await cacheSettingBestEffort("schedule", normalized, LEGACY_KEYS.schedule);
+
   try {
-    await runStore("settings", "readwrite", (store) => store.put({ id: "schedule", value: normalized }));
-    writeLocalJson(LEGACY_KEYS.schedule, normalized);
-  } catch (databaseError) {
-    try {
-      writeLocalJson(LEGACY_KEYS.schedule, normalized);
-    } catch (storageError) {
-      throw new Error(
-        `Unable to save the operating schedule: ${storageError.message || databaseError.message}`,
-        { cause: storageError },
-      );
-    }
+    const availability = await readStoreAvailability();
+    publishStoreStatus(availability.status);
+  } catch (error) {
+    console.error("Schedule saved to Supabase, but the post-save availability refresh failed.", error);
   }
 
-  const availability = await readStoreAvailability();
-  publishStoreStatus(availability.status);
-  window.dispatchEvent(new CustomEvent("motopots-settings-updated", { detail: { section: "schedule" } }));
+  try {
+    window.dispatchEvent(new CustomEvent("motopots-settings-updated", { detail: { section: "schedule" } }));
+  } catch (error) {
+    console.error("Schedule saved to Supabase, but the settings update event failed.", error);
+  }
 };
 
 export const readStoreAvailability = async () => {
+  let remoteError;
   try {
     const [schedule, settings, closure] = await Promise.all([
       getSupabaseSchedule(),
@@ -336,10 +444,14 @@ export const readStoreAvailability = async () => {
       schedule,
       closure,
       scheduledStatus,
-      nextTransition: getNextScheduledTransition(schedule, scheduledStatus),
+      nextTransition: getNextScheduledTransition(schedule, scheduledStatus, new Date(), closure),
       storeSettings: settings,
+      settingsConfigured: Boolean(settings?.store_settings_id),
+      source: "supabase",
+      error: null,
     };
   } catch (error) {
+    remoteError = error;
     console.error("Unable to read store availability from Supabase; using local settings.", error);
   }
 
@@ -389,6 +501,9 @@ export const readStoreAvailability = async () => {
     schedule,
     scheduledStatus,
     nextTransition: getNextScheduledTransition(schedule, scheduledStatus),
+    settingsConfigured: hasDatabaseRecord,
+    source: "local-fallback",
+    error: remoteError,
   };
 };
 
@@ -409,36 +524,36 @@ export const saveStoreStatus = async (status) => {
     ? availability.status.toUpperCase()
     : "AUTO";
   const userId = await getCurrentAuthUserId();
-  const settings = await getStoreSettings();
-  if (!settings?.store_settings_id) {
-    throw new Error("Store settings could not be found.");
-  }
+  const settings = await ensureStoreSettings(userId, mode);
   const { error: databaseError } = await supabase
     .from("store_settings")
     .update({ availability_mode: mode, updated_by: userId, updated_at: new Date().toISOString() })
     .eq("store_settings_id", settings.store_settings_id);
   if (databaseError) throw databaseError;
 
-  const schedule = await readSchedule();
-  const scheduledStatus = getScheduledStatus(schedule);
-  const actualStatus = availability.mode === "manual" ? availability.status : scheduledStatus;
+  await cacheSettingBestEffort("store-status", availability, LEGACY_KEYS.availability);
 
+  let actualStatus = availability.mode === "manual" ? availability.status : "closed";
   try {
-    await runStore("settings", "readwrite", (store) => store.put({ id: "store-status", value: availability }));
-    writeLocalJson(LEGACY_KEYS.availability, availability);
-  } catch (databaseError) {
-    try {
-      writeLocalJson(LEGACY_KEYS.availability, availability);
-    } catch (storageError) {
-      throw new Error(
-        `Unable to save store availability: ${storageError.message || databaseError.message}`,
-        { cause: storageError },
-      );
-    }
+    const schedule = await readSchedule();
+    actualStatus = availability.mode === "manual"
+      ? availability.status
+      : getScheduledStatus(schedule);
+  } catch (error) {
+    console.error("Store availability saved to Supabase, but the post-save schedule refresh failed.", error);
   }
 
-  publishStoreStatus(actualStatus);
-  window.dispatchEvent(new CustomEvent("motopots-settings-updated", { detail: { section: "availability" } }));
+  try {
+    publishStoreStatus(actualStatus);
+  } catch (error) {
+    console.error("Store availability saved to Supabase, but local status publication failed.", error);
+  }
+
+  try {
+    window.dispatchEvent(new CustomEvent("motopots-settings-updated", { detail: { section: "availability" } }));
+  } catch (error) {
+    console.error("Store availability saved to Supabase, but the settings update event failed.", error);
+  }
 };
 
 const readCollection = async (storeName, legacyKey) => {
