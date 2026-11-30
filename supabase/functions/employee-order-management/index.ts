@@ -80,15 +80,54 @@ function safePaymentReviewError(error: unknown) {
   return "The payment review could not be completed. Please try again.";
 }
 
-function safeDeliveryStatusError(error: unknown) {
+const deliveryStatusErrorCategories = Object.freeze({
+  unauthorized: "DELIVERY_STATUS_UNAUTHORIZED",
+  missing: "DELIVERY_NOT_FOUND",
+  invalid: "DELIVERY_STATUS_INVALID",
+  transition: "DELIVERY_TRANSITION_INVALID",
+  unexpected: "DELIVERY_STATUS_UPDATE_FAILED",
+});
+
+function getSupabaseErrorCode(error: unknown) {
   const code = typeof error === "object" && error !== null && "code" in error
     ? String((error as { code?: unknown }).code || "")
     : "";
-  if (code === "42501") return "You are not authorized to update delivery status.";
-  if (code === "P0002") return "The delivery record could not be found.";
-  if (code === "22023") return "The delivery status is invalid.";
-  if (code === "55000") return "That delivery status transition is not allowed.";
+  return code;
+}
+
+function getDeliveryStatusErrorCategory(error: unknown) {
+  const code = getSupabaseErrorCode(error);
+  if (code === "42501") return deliveryStatusErrorCategories.unauthorized;
+  if (code === "P0002") return deliveryStatusErrorCategories.missing;
+  if (code === "22023") return deliveryStatusErrorCategories.invalid;
+  if (code === "55000") return deliveryStatusErrorCategories.transition;
+  return deliveryStatusErrorCategories.unexpected;
+}
+
+function getDeliveryStatusErrorMessage(category: string) {
+  if (category === deliveryStatusErrorCategories.unauthorized) return "You are not authorized to update delivery status.";
+  if (category === deliveryStatusErrorCategories.missing) return "The delivery record could not be found.";
+  if (category === deliveryStatusErrorCategories.invalid) return "The delivery status is invalid.";
+  if (category === deliveryStatusErrorCategories.transition) return "That delivery status transition is not allowed.";
   return "The delivery status could not be saved. Please try again.";
+}
+
+function sanitizeDiagnosticMessage(error: unknown) {
+  const rawMessage = typeof error === "object" && error !== null && "message" in error
+    ? String((error as { message?: unknown }).message || "")
+    : "";
+  return rawMessage
+    .replace(/bearer\s+[^\s]+/gi, "bearer [redacted]")
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/gi, "[redacted-uuid]")
+    .replace(/(password|token|secret|key)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
+    .slice(0, 300);
+}
+
+function logDeliveryStatusFailure(error: unknown) {
+  console.error("Employee delivery-status update failed", {
+    code: getSupabaseErrorCode(error) || "UNKNOWN",
+    message: sanitizeDiagnosticMessage(error) || "Unknown database error.",
+  });
 }
 
 async function handle(request: Request) {
@@ -172,8 +211,9 @@ async function handle(request: Request) {
         p_delivery_status: body.deliveryStatus,
       });
       if (error) {
-        console.error("Employee delivery-status update failed", error);
-        return respond(request, 400, { error: safeDeliveryStatusError(error) });
+        const category = getDeliveryStatusErrorCategory(error);
+        logDeliveryStatusFailure(error);
+        return respond(request, 400, { category, error: getDeliveryStatusErrorMessage(category) });
       }
       return respond(request, 200, { success: true, delivery: data });
     }

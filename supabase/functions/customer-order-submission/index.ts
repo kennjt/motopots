@@ -151,6 +151,22 @@ async function handle(request: Request) {
       return respond(request, 200, { success: true, orders: Array.isArray(orders) ? orders : [] });
     }
 
+    if (body.action === "list_delivery_history") {
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      if (typeof body.orderId !== "string" || !uuidPattern.test(body.orderId)) {
+        return respond(request, 400, { error: "A valid order is required." });
+      }
+      const { data: history, error: historyError } = await admin.rpc("list_customer_delivery_history", {
+        p_auth_user_id: authUserId,
+        p_order_id: body.orderId,
+      });
+      if (historyError) {
+        console.error("Customer delivery-history retrieval failed", historyError);
+        return respond(request, 400, { error: "The delivery progress could not be loaded. Please try again." });
+      }
+      return respond(request, 200, { success: true, history: Array.isArray(history) ? history : [] });
+    }
+
     if (body.action === "request_cancellation") {
       if (typeof body.orderId !== "string") {
         return respond(request, 400, { error: "A valid order is required." });

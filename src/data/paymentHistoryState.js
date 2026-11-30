@@ -3,6 +3,7 @@ export function createPaymentHistoryState() {
     entries: {},
     expanded: {},
     loading: {},
+    requestIds: {},
   };
 }
 
@@ -16,17 +17,17 @@ export function togglePaymentHistoryExpanded(state, orderId) {
   };
 }
 
-export function beginPaymentHistoryLoad(state, orderId) {
-  const entries = { ...state.entries };
-  delete entries[orderId];
+export function beginPaymentHistoryLoad(state, orderId, requestId) {
+  const nextRequestId = requestId ?? (state.requestIds[orderId] || 0) + 1;
   return {
     ...state,
-    entries,
+    requestIds: { ...state.requestIds, [orderId]: nextRequestId },
     loading: { ...state.loading, [orderId]: true },
   };
 }
 
-export function completePaymentHistoryLoad(state, orderId, payments) {
+export function completePaymentHistoryLoad(state, orderId, payments, requestId) {
+  if (requestId !== undefined && state.requestIds[orderId] !== requestId) return state;
   const loading = { ...state.loading };
   delete loading[orderId];
   return {
@@ -36,18 +37,26 @@ export function completePaymentHistoryLoad(state, orderId, payments) {
   };
 }
 
-export function failPaymentHistoryLoad(state, orderId, error) {
+export function failPaymentHistoryLoad(state, orderId, error, requestId) {
+  if (requestId !== undefined && state.requestIds[orderId] !== requestId) return state;
   const loading = { ...state.loading };
   delete loading[orderId];
+  const previousEntry = state.entries[orderId] || {};
   return {
     ...state,
-    entries: { ...state.entries, [orderId]: { error } },
+    entries: { ...state.entries, [orderId]: { ...previousEntry, error } },
     loading,
   };
 }
 
 export function invalidatePaymentHistory(state, orderId) {
-  const entries = { ...state.entries };
-  delete entries[orderId];
-  return { ...state, entries };
+  const entry = state.entries[orderId];
+  if (!entry) return state;
+  return {
+    ...state,
+    entries: {
+      ...state.entries,
+      [orderId]: { ...entry, stale: true },
+    },
+  };
 }

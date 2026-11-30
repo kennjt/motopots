@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import CustomerNavbar from "../customer/customernavbar";
+import { Skeleton } from "../common/Skeleton";
 import { formatMoney } from "../../data/menuData";
 import {
   ORDERS_UPDATED_EVENT,
@@ -16,6 +17,7 @@ import {
   createGcashPaymentAttemptKey,
   getOrCreateGcashPaymentRetryAttempt,
   loadCustomerOrders,
+  loadCustomerDeliveryHistory,
   requestCustomerOrderCancellation,
   retryCustomerGcashPayment,
   submitCustomerGcashPayment,
@@ -45,6 +47,83 @@ const paymentStyles = {
 const getOrderStatus = (order) => String(order.orderStatus || order.status || "Pending").trim();
 const isCancellableStatus = (status) => ["pending", "pending confirmation"].includes(String(status).trim().toLowerCase());
 
+const DELIVERY_PROGRESS_STAGES = [
+  "Pending",
+  "Preparing",
+  "Ready for Delivery",
+  "Out for Delivery",
+  "Delivered",
+];
+
+function normalizeDeliveryStatus(status) {
+  const normalized = String(status || "Pending").trim().toLowerCase();
+  return DELIVERY_PROGRESS_STAGES.find((stage) => stage.toLowerCase() === normalized) || "Pending";
+}
+
+function getHistoryTimestamp(history, stage) {
+  const entry = history.find(
+    (item) => normalizeDeliveryStatus(item?.nextStatus) === stage && item?.changedAt,
+  );
+  if (!entry) return null;
+  const timestamp = new Date(entry.changedAt);
+  return Number.isNaN(timestamp.getTime()) ? null : timestamp;
+}
+
+function DeliveryProgress({ order, history, loading, error, onRetry }) {
+  const currentStatus = normalizeDeliveryStatus(order.deliveryStatus);
+  const currentIndex = DELIVERY_PROGRESS_STAGES.indexOf(currentStatus);
+
+  return (
+    <section className="mt-4 rounded-xl border border-sky-400/20 bg-sky-400/5 p-4" aria-labelledby={`delivery-progress-${order.id}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 id={`delivery-progress-${order.id}`} className="m-0 text-sm font-extrabold text-[#F5F5F5]">Delivery Progress</h3>
+        <span className="rounded-full bg-sky-400/10 px-2.5 py-1 text-xs font-bold text-sky-200">Delivery Status: {currentStatus}</span>
+      </div>
+      {loading ? (
+        <div className="mt-4 space-y-3" aria-busy="true" aria-label="Loading delivery progress">
+          {DELIVERY_PROGRESS_STAGES.map((stage) => (
+            <div key={stage} className="flex items-center gap-3">
+              <Skeleton className="h-3 w-3 rounded-full" />
+              <Skeleton className="h-3 w-32" />
+              <Skeleton className="h-3 w-24" />
+            </div>
+          ))}
+        </div>
+      ) : error ? (
+        <div className="mt-3 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200" role="alert">
+          <p className="m-0">{error}</p>
+          <button type="button" onClick={onRetry} className="mt-2 font-bold text-red-100 underline underline-offset-2">Try again</button>
+        </div>
+      ) : !history.length ? (
+        <p className="mt-3 text-sm text-[#A1A1AA]">Delivery progress history is not available yet.</p>
+      ) : (
+        <ol className="mt-4 space-y-3">
+          {DELIVERY_PROGRESS_STAGES.map((stage, index) => {
+            const timestamp = getHistoryTimestamp(history, stage);
+            const isCurrent = index === currentIndex;
+            const isCompleted = Boolean(timestamp) && index < currentIndex;
+            const isUpcoming = !isCurrent && !isCompleted;
+            return (
+              <li key={stage} className="flex items-start gap-3">
+                <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${isCurrent ? "border-sky-300 bg-sky-300 text-[#15151C]" : isCompleted ? "border-emerald-300 bg-emerald-300 text-[#15151C]" : "border-white/20 bg-transparent"}`} aria-hidden="true">
+                  {(isCurrent || isCompleted) && <span className="h-1.5 w-1.5 rounded-full bg-current" />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className={`m-0 text-sm font-bold ${isUpcoming ? "text-[#85858F]" : "text-[#F5F5F5]"}`}>
+                    {stage}
+                    {isCurrent && <span className="ml-2 text-xs font-semibold text-sky-200">Current</span>}
+                  </p>
+                  {timestamp && <p className="mt-0.5 text-xs text-[#A1A1AA]">{timestamp.toLocaleString()}</p>}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}
+
 function MyOrder({ modal = false, onClose, orders: providedOrders, onOrdersChanged }) {
   const [orders, setOrders] = useState(providedOrders || readOrders);
   const [cancelTarget, setCancelTarget] = useState(null);
@@ -61,6 +140,47 @@ function MyOrder({ modal = false, onClose, orders: providedOrders, onOrdersChang
   const [gcashPaymentProof, setGcashPaymentProof] = useState(null);
   const [gcashPaymentProofPath, setGcashPaymentProofPath] = useState(null);
   const [submittingGcashOrderId, setSubmittingGcashOrderId] = useState(null);
+  const [deliveryHistory, setDeliveryHistory] = useState({});
+  const [deliveryHistoryLoading, setDeliveryHistoryLoading] = useState({});
+  const [deliveryHistoryErrors, setDeliveryHistoryErrors] = useState({});
+  const deliveryHistoryRequestIdsRef = useRef({});
+  const deliveryHistoryMountedRef = useRef(true);
+
+  useEffect(() => () => {
+    deliveryHistoryMountedRef.current = false;
+  }, []);
+
+  const loadDeliveryHistory = useCallback(async (orderId) => {
+    if (!orderId) return;
+    const requestId = (deliveryHistoryRequestIdsRef.current[orderId] || 0) + 1;
+    deliveryHistoryRequestIdsRef.current[orderId] = requestId;
+    setDeliveryHistoryLoading((current) => ({ ...current, [orderId]: true }));
+    setDeliveryHistoryErrors((current) => ({ ...current, [orderId]: "" }));
+    try {
+      const history = await loadCustomerDeliveryHistory(orderId);
+      if (!deliveryHistoryMountedRef.current || deliveryHistoryRequestIdsRef.current[orderId] !== requestId) return;
+      setDeliveryHistory((current) => ({ ...current, [orderId]: history }));
+      setDeliveryHistoryErrors((current) => ({ ...current, [orderId]: "" }));
+    } catch (error) {
+      if (!deliveryHistoryMountedRef.current || deliveryHistoryRequestIdsRef.current[orderId] !== requestId) return;
+      setDeliveryHistoryErrors((current) => ({
+        ...current,
+        [orderId]: error.message || "The delivery progress could not be loaded. Please try again.",
+      }));
+    } finally {
+      if (deliveryHistoryMountedRef.current && deliveryHistoryRequestIdsRef.current[orderId] === requestId) {
+        setDeliveryHistoryLoading((current) => ({ ...current, [orderId]: false }));
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    orders
+      .filter((order) => order.orderType === "Delivery" && order.orderId)
+      .forEach((order) => {
+        void loadDeliveryHistory(order.orderId);
+      });
+  }, [loadDeliveryHistory, orders]);
 
   useEffect(() => {
     let active = true;
@@ -427,7 +547,7 @@ function MyOrder({ modal = false, onClose, orders: providedOrders, onOrdersChang
                       <p className="mt-1 text-sm text-[#A1A1AA]">{new Date(orderDate).toLocaleString()}</p>
                     </div>
                     <div className="flex flex-wrap items-center justify-end gap-2">
-                      <span className={`rounded-full px-3 py-1 text-sm font-bold ${statusStyles[status] || statusStyles.Pending}`}>{status}</span>
+                      <span className={`rounded-full px-3 py-1 text-sm font-bold ${statusStyles[status] || statusStyles.Pending}`}>Order Status: {status}</span>
                       {canCancel(order) && <button type="button" onClick={() => { setCancellationRemarks(""); setCancelTarget(order); }} disabled={requestingCancellationOrderId === order.id} className="rounded-lg border border-red-400/30 px-3 py-1.5 text-xs font-extrabold text-red-300 transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50">{requestingCancellationOrderId === order.id ? "Sending request…" : "Request Cancellation"}</button>}
                       {canRetryGcashPayment(order) && <button type="button" onClick={() => openGcashRetry(order)} disabled={retryingOrderId === order.orderId} className="rounded-lg border border-yellow-400/30 px-3 py-1.5 text-xs font-extrabold text-yellow-200 transition hover:bg-yellow-500/10 disabled:cursor-not-allowed disabled:opacity-50">Retry GCash Payment</button>}
                       {order.orderType === "Delivery" && order.deliveryFeeConfirmed === true && order.paymentStatus === "Unpaid" && order.orderId && <button type="button" onClick={() => openGcashPayment(order)} disabled={submittingGcashOrderId === order.orderId} className="rounded-lg border border-[#E63946]/40 px-3 py-1.5 text-xs font-extrabold text-[#FF929A] transition hover:bg-[#E63946]/10 disabled:cursor-not-allowed disabled:opacity-50">Submit GCash Payment</button>}
@@ -440,6 +560,15 @@ function MyOrder({ modal = false, onClose, orders: providedOrders, onOrdersChang
                     {order.paymentMethod && <span className="rounded-full bg-[#22222B] px-3 py-1 text-[#A1A1AA]">{order.paymentMethod}</span>}
                   </div>
                    {order.orderType === "Delivery" && order.deliveryAddress && <div className="mt-4 rounded-xl border border-[#E63946]/25 bg-[#E63946]/5 p-3 text-sm"><p className="font-extrabold text-[#F5F5F5]">Delivery address · {order.deliveryAddress.label}</p><p className="mt-1 text-[#A1A1AA]">{[order.deliveryAddress.houseNumber, order.deliveryAddress.street, order.deliveryAddress.subdivision, order.deliveryAddress.barangay, order.deliveryAddress.city, order.deliveryAddress.province, order.deliveryAddress.region, order.deliveryAddress.postalCode].filter(Boolean).join(", ")}</p>{order.deliveryAddress.landmark && <p className="mt-1 text-[#A1A1AA]">Landmark: {order.deliveryAddress.landmark}</p>}{order.deliveryFeeConfirmed === true ? <p className="mt-2 font-bold text-emerald-300">Delivery fee confirmed: {money(order.deliveryFee || 0)}</p> : <p className="mt-2 font-bold text-yellow-200">Delivery fee pending staff confirmation.</p>}</div>}
+                  {order.orderType === "Delivery" && order.orderId && (
+                    <DeliveryProgress
+                      order={order}
+                      history={deliveryHistory[order.orderId] || []}
+                      loading={deliveryHistoryLoading[order.orderId] === true}
+                      error={deliveryHistoryErrors[order.orderId]}
+                      onRetry={() => void loadDeliveryHistory(order.orderId)}
+                    />
+                  )}
                   <div className="mt-4 space-y-3">
                     {(order.items || []).map((item) => (
                       <div key={item.id || item.name} className="flex flex-wrap items-center justify-between gap-2 text-sm">

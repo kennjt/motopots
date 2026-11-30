@@ -314,7 +314,10 @@ describe("employee payment history", () => {
       [{ paymentId: "old-payment", paymentStatus: status }],
     );
 
-    expect(invalidatePaymentHistory(current, orderId).entries[orderId]).toBeUndefined();
+    expect(invalidatePaymentHistory(current, orderId).entries[orderId]).toMatchObject({
+      payments: [{ paymentId: "old-payment", paymentStatus: status }],
+      stale: true,
+    });
   });
 
   it("tracks two payment-history loads independently", () => {
@@ -327,6 +330,62 @@ describe("employee payment history", () => {
     expect(state.loading[orderId]).toBeUndefined();
     expect(state.loading[secondOrderId]).toBe(true);
     expect(state.entries[orderId].payments).toEqual(paymentHistory);
+  });
+
+  it("tracks an initial load without a cached entry", () => {
+    const state = beginPaymentHistoryLoad(createPaymentHistoryState(), orderId, "initial");
+
+    expect(state.entries[orderId]).toBeUndefined();
+    expect(state.loading[orderId]).toBe(true);
+    expect(state.requestIds[orderId]).toBe("initial");
+  });
+
+  it("keeps cached payments visible while a refresh is pending", () => {
+    let state = beginPaymentHistoryLoad(createPaymentHistoryState(), orderId, "initial");
+    state = completePaymentHistoryLoad(state, orderId, paymentHistory, "initial");
+    state = beginPaymentHistoryLoad(state, orderId, "refresh");
+
+    expect(state.entries[orderId].payments).toEqual(paymentHistory);
+    expect(state.loading[orderId]).toBe(true);
+  });
+
+  it("replaces cached payments only after the current refresh succeeds", () => {
+    let state = beginPaymentHistoryLoad(createPaymentHistoryState(), orderId, "initial");
+    state = completePaymentHistoryLoad(state, orderId, paymentHistory, "initial");
+    state = beginPaymentHistoryLoad(state, orderId, "refresh");
+    const updatedPayments = [
+      { ...paymentHistory[1], paymentStatus: "Paid" },
+    ];
+    state = completePaymentHistoryLoad(state, orderId, updatedPayments, "refresh");
+
+    expect(state.entries[orderId].payments).toEqual(updatedPayments);
+    expect(state.loading[orderId]).toBeUndefined();
+  });
+
+  it("preserves cached payments when a refresh fails", () => {
+    let state = beginPaymentHistoryLoad(createPaymentHistoryState(), orderId, "initial");
+    state = completePaymentHistoryLoad(state, orderId, paymentHistory, "initial");
+    state = beginPaymentHistoryLoad(state, orderId, "refresh");
+    state = failPaymentHistoryLoad(state, orderId, "Refresh failed", "refresh");
+
+    expect(state.entries[orderId].payments).toEqual(paymentHistory);
+    expect(state.entries[orderId].error).toBe("Refresh failed");
+    expect(state.loading[orderId]).toBeUndefined();
+  });
+
+  it("ignores a stale response from an older request for the same order", () => {
+    let state = beginPaymentHistoryLoad(createPaymentHistoryState(), orderId, "first");
+    state = beginPaymentHistoryLoad(state, orderId, "second");
+    state = completePaymentHistoryLoad(state, orderId, [paymentHistory[0]], "second");
+    const afterStaleResponse = completePaymentHistoryLoad(
+      state,
+      orderId,
+      paymentHistory,
+      "first",
+    );
+
+    expect(afterStaleResponse).toBe(state);
+    expect(afterStaleResponse.entries[orderId].payments).toEqual([paymentHistory[0]]);
   });
 
   it("keeps one failed history request separate from another loading request", () => {
@@ -421,6 +480,43 @@ describe("employee delivery status management", () => {
     expect(supabaseMock.auth.refreshSession).not.toHaveBeenCalled();
   });
 
+  it("preserves a safe backend error category without exposing database details", async () => {
+    supabaseMock.functions.invoke.mockResolvedValueOnce(response(400, {
+      category: "DELIVERY_TRANSITION_INVALID",
+      error: "That delivery status transition is not allowed.",
+      detail: "update failed for order 55555555-5555-4555-8555-555555555555",
+    }, { context: { status: 400 } }));
+
+    const { setEmployeeDeliveryStatus } = await importService();
+    const failure = setEmployeeDeliveryStatus(orderId, "Preparing").catch((error) => error);
+    const error = await failure;
+
+    expect(error).toMatchObject({
+      code: "DELIVERY_TRANSITION_INVALID",
+      message: "That delivery status transition is not allowed.",
+    });
+    expect(error.message).not.toContain("SQLSTATE");
+    expect(error.message).not.toContain(orderId);
+  });
+
+  it("extracts a safe category from error.context when the response body is unavailable", async () => {
+    const context = new Response(JSON.stringify({
+      category: "DELIVERY_NOT_FOUND",
+      error: "The delivery record could not be found.",
+      detail: "SQLSTATE 23503 with customer UUID 55555555-5555-4555-8555-555555555555",
+    }), { status: 400, headers: { "content-type": "application/json" } });
+    supabaseMock.functions.invoke.mockResolvedValueOnce(response(400, null, { context }));
+
+    const { setEmployeeDeliveryStatus } = await importService();
+    const failure = setEmployeeDeliveryStatus(orderId, "Preparing").catch((error) => error);
+    const error = await failure;
+
+    expect(error).toMatchObject({
+      code: "DELIVERY_NOT_FOUND",
+      message: "The delivery record could not be found.",
+    });
+  });
+
   it("keeps concurrent updates subject to separate backend transition results", async () => {
     supabaseMock.functions.invoke
       .mockResolvedValueOnce(response(200, {
@@ -454,5 +550,76 @@ describe("employee delivery status management", () => {
 
     expect(result).not.toHaveProperty("orderStatus");
     expect(result).not.toHaveProperty("paymentStatus");
+  });
+});
+
+describe("employee delivery fee confirmation", () => {
+  const orderId = "77777777-7777-4777-8777-777777777777";
+
+  it.each([0, 125])("submits an explicitly confirmed fee of %s", async (fee) => {
+    supabaseMock.functions.invoke.mockResolvedValueOnce(response(200, {
+      success: true,
+      order: {
+        orderId,
+        deliveryFee: fee,
+        total: 500 + fee,
+        deliveryFeeConfirmed: true,
+      },
+    }));
+
+    const { setOrderDeliveryFee } = await importService();
+
+    await expect(setOrderDeliveryFee(orderId, fee)).resolves.toMatchObject({
+      deliveryFee: fee,
+      total: 500 + fee,
+      deliveryFeeConfirmed: true,
+    });
+    expect(supabaseMock.functions.invoke).toHaveBeenCalledWith(
+      "employee-order-management",
+      { body: { action: "set_delivery_fee", orderId, deliveryFee: fee } },
+    );
+  });
+
+  it.each(["", "   "])("rejects a blank fee value %j before invoking the backend", async (fee) => {
+    const { setOrderDeliveryFee } = await importService();
+
+    await expect(setOrderDeliveryFee(orderId, fee)).rejects.toThrow(
+      "Enter a delivery fee, or enter 0 to confirm free delivery.",
+    );
+    expect(supabaseMock.functions.invoke).not.toHaveBeenCalled();
+  });
+
+  it("rejects a negative fee before invoking the backend", async () => {
+    const { setOrderDeliveryFee } = await importService();
+
+    await expect(setOrderDeliveryFee(orderId, -1)).rejects.toThrow(
+      "valid nonnegative delivery fee",
+    );
+    expect(supabaseMock.functions.invoke).not.toHaveBeenCalled();
+  });
+
+  it.each(["not-a-number", "Infinity"])("rejects invalid numeric input %j before invoking the backend", async (fee) => {
+    const { setOrderDeliveryFee } = await importService();
+
+    await expect(setOrderDeliveryFee(orderId, fee)).rejects.toThrow(
+      "valid nonnegative delivery fee",
+    );
+    expect(supabaseMock.functions.invoke).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["missing delivery", "The delivery record could not be found."],
+    ["paid payment", "The delivery fee cannot be changed after payment is marked Paid."],
+    ["active GCash attempt", "The delivery fee cannot be changed while a GCash payment attempt is active."],
+  ])("preserves the backend protection for %s", async (_caseName, message) => {
+    supabaseMock.functions.invoke.mockResolvedValueOnce(response(400, { error: message }, {
+      context: { status: 400 },
+    }));
+
+    const { setOrderDeliveryFee } = await importService();
+
+    await expect(setOrderDeliveryFee(orderId, 0)).rejects.toThrow(
+      "delivery fee could not be saved",
+    );
   });
 });

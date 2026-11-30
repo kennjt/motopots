@@ -349,6 +349,20 @@ export async function loadCustomerOrders() {
   return data.orders;
 }
 
+export async function loadCustomerDeliveryHistory(orderId) {
+  if (typeof orderId !== "string" || !UUID_PATTERN.test(orderId)) {
+    throw new Error("A valid order ID is required.");
+  }
+  const { data, error } = await customerSupabase.functions.invoke(
+    "customer-order-submission",
+    { body: { action: "list_delivery_history", orderId } },
+  );
+  if (error || !data?.success || !Array.isArray(data.history)) {
+    throw new Error(data?.error || "The delivery progress could not be loaded. Please try again.");
+  }
+  return data.history;
+}
+
 export async function requestCustomerOrderCancellation(orderId, remarks = "") {
   if (!orderId) throw new Error("A valid order is required.");
   const { data, error } = await customerSupabase.functions.invoke(

@@ -22,6 +22,37 @@ export function getNextEmployeeDeliveryStatus(order) {
 
 const getFunctionStatus = (result) => result?.response?.status || result?.error?.context?.status;
 
+const DELIVERY_STATUS_ERROR_MESSAGES = Object.freeze({
+  DELIVERY_STATUS_UNAUTHORIZED: "You are not authorized to update delivery status.",
+  DELIVERY_NOT_FOUND: "The delivery record could not be found.",
+  DELIVERY_STATUS_INVALID: "The delivery status is invalid.",
+  DELIVERY_TRANSITION_INVALID: "That delivery status transition is not allowed.",
+  DELIVERY_STATUS_UPDATE_FAILED: "The delivery status could not be saved. Please try again.",
+});
+
+const getErrorPayload = async (result) => {
+  if (result?.data && typeof result.data === "object") return result.data;
+  const context = result?.error?.context;
+  if (!context || typeof context.json !== "function") return null;
+  try {
+    const response = typeof context.clone === "function" ? context.clone() : context;
+    const payload = await response.json();
+    return payload && typeof payload === "object" ? payload : null;
+  } catch {
+    return null;
+  }
+};
+
+const getSafeDeliveryStatusError = async (result) => {
+  const payload = await getErrorPayload(result);
+  const category = typeof payload?.category === "string" && Object.prototype.hasOwnProperty.call(DELIVERY_STATUS_ERROR_MESSAGES, payload.category)
+    ? payload.category
+    : "DELIVERY_STATUS_UPDATE_FAILED";
+  const error = new Error(DELIVERY_STATUS_ERROR_MESSAGES[category]);
+  error.code = category;
+  return error;
+};
+
 const refreshEmployeeSession = async () => {
   if (!refreshSessionPromise) {
     refreshSessionPromise = supabase.auth.refreshSession().finally(() => {
@@ -140,6 +171,9 @@ export async function markEmployeeCashPaymentPaid(orderId, paymentId) {
 }
 
 export async function setOrderDeliveryFee(orderId, deliveryFee) {
+  if (typeof deliveryFee === "string" && !deliveryFee.trim()) {
+    throw new Error("Enter a delivery fee, or enter 0 to confirm free delivery.");
+  }
   const numericFee = Number(deliveryFee);
   if (!orderId || !Number.isFinite(numericFee) || numericFee < 0) {
     throw new Error("Enter a valid nonnegative delivery fee.");
@@ -166,9 +200,9 @@ export async function setEmployeeDeliveryStatus(orderId, deliveryStatus) {
     orderId,
     deliveryStatus,
   });
-  if (error) throw new Error(data?.error || "The delivery status could not be saved. Please try again.");
+  if (error) throw await getSafeDeliveryStatusError({ data, error });
   if (!data?.success || !data.delivery) {
-    throw new Error(data?.error || "The delivery status could not be saved.");
+    throw await getSafeDeliveryStatusError({ data, error: null });
   }
   return data.delivery;
 }
