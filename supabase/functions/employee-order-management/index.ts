@@ -69,6 +69,17 @@ function safeCancellationError(error: unknown) {
   return "The cancellation decision could not be saved. Please try again.";
 }
 
+function safePaymentReviewError(error: unknown) {
+  const code = typeof error === "object" && error !== null && "code" in error
+    ? String((error as { code?: unknown }).code || "")
+    : "";
+  if (code === "42501") return "You are not authorized to review this payment.";
+  if (code === "P0002") return "The payment or proof could not be found.";
+  if (code === "22023") return "The payment decision is invalid.";
+  if (code === "55000") return "This payment is no longer eligible for that decision.";
+  return "The payment review could not be completed. Please try again.";
+}
+
 async function handle(request: Request) {
   const origin = request.headers.get("origin");
   if (origin && !allowedOrigins.includes(origin)) return respond(request, 403, { error: "Origin is not allowed." });
@@ -90,6 +101,70 @@ async function handle(request: Request) {
         return respond(request, 400, { error: "Orders could not be loaded. Please try again." });
       }
       return respond(request, 200, { success: true, orders: Array.isArray(orders) ? orders : [] });
+    }
+    if (body.action === "list_payment_reviews") {
+      const { data: reviews, error: reviewError } = await admin.rpc("list_employee_payment_reviews", {
+        p_auth_user_id: authData.user.id,
+      });
+      if (reviewError) {
+        console.error("Employee payment-review retrieval failed", reviewError);
+        return respond(request, 400, { error: safePaymentReviewError(reviewError) });
+      }
+      return respond(request, 200, { success: true, reviews: Array.isArray(reviews) ? reviews : [] });
+    }
+    if (body.action === "get_payment_proof_url") {
+      if (typeof body.orderId !== "string" || typeof body.paymentId !== "string") {
+        return respond(request, 400, { error: "A valid order and payment are required." });
+      }
+      const { data: proof, error: proofError } = await admin.rpc("get_employee_payment_proof", {
+        p_auth_user_id: authData.user.id,
+        p_order_id: body.orderId,
+        p_payment_id: body.paymentId,
+      });
+      if (proofError) {
+        console.error("Employee payment-proof lookup failed", proofError);
+        return respond(request, 400, { error: safePaymentReviewError(proofError) });
+      }
+      const { data: signed, error: signedError } = await admin.storage
+        .from("payment-proofs")
+        .createSignedUrl(proof.proofPath, 300);
+      if (signedError || !signed?.signedUrl) {
+        console.error("Employee payment-proof signing failed", signedError);
+        return respond(request, 400, { error: "The payment proof could not be opened. Please try again." });
+      }
+      return respond(request, 200, { success: true, url: signed.signedUrl });
+    }
+    if (body.action === "resolve_gcash_payment") {
+      if (typeof body.orderId !== "string" || typeof body.paymentId !== "string" || !["approve", "reject"].includes(String(body.decision))) {
+        return respond(request, 400, { error: "A valid payment decision is required." });
+      }
+      const { data: payment, error: paymentError } = await admin.rpc("resolve_employee_gcash_payment", {
+        p_auth_user_id: authData.user.id,
+        p_order_id: body.orderId,
+        p_payment_id: body.paymentId,
+        p_decision: body.decision,
+      });
+      if (paymentError) {
+        console.error("Employee GCash payment decision failed", paymentError);
+        return respond(request, 400, { error: safePaymentReviewError(paymentError) });
+      }
+      return respond(request, 200, { success: true, payment });
+    }
+    if (body.action === "mark_cash_payment_paid") {
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      if (typeof body.orderId !== "string" || typeof body.paymentId !== "string" || !uuidPattern.test(body.orderId) || !uuidPattern.test(body.paymentId)) {
+        return respond(request, 400, { error: "A valid order and Cash payment are required." });
+      }
+      const { data: payment, error: paymentError } = await admin.rpc("mark_employee_cash_payment_paid", {
+        p_auth_user_id: authData.user.id,
+        p_order_id: body.orderId,
+        p_payment_id: body.paymentId,
+      });
+      if (paymentError) {
+        console.error("Employee Cash payment confirmation failed", paymentError);
+        return respond(request, 400, { error: safePaymentReviewError(paymentError) });
+      }
+      return respond(request, 200, { success: true, payment });
     }
     if (body.action === "set_order_status") {
       if (typeof body.orderId !== "string" || typeof body.status !== "string") {

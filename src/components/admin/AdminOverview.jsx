@@ -17,6 +17,7 @@ import {
   formatOrderId,
   readOrders,
 } from "../../data/orderStorage";
+import { loadEmployeeOrders } from "../../data/employeeOrderService";
 import { readSchedule, readStoreStatus } from "../../data/adminSettingsStorage";
 import { ImageWithSkeleton } from "../common/Skeleton";
 
@@ -288,8 +289,40 @@ function Skeleton({ className = "" }) {
 }
 
 export default function AdminOverview() {
-  const [orders, setOrders] = useState([]);
+  const [localOrders, setLocalOrders] = useState(readOrders);
+  const [serverOrders, setServerOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
+
+  const orders = useMemo(() => {
+    const localByServerId = new Map(
+      localOrders
+        .filter((order) => order.orderId)
+        .map((order) => [String(order.orderId), order]),
+    );
+
+    const serverIds = new Set(
+      serverOrders.map((order) => String(order.orderId)),
+    );
+
+    return [
+      ...serverOrders.map((order) => {
+        const local = localByServerId.get(String(order.orderId));
+
+        return {
+          ...local,
+          ...order,
+          items: order.items?.length ? order.items : local?.items || [],
+          deliveryAddress: order.deliveryAddress || local?.deliveryAddress,
+          source: "supabase",
+        };
+      }),
+      ...localOrders.filter(
+        (order) =>
+          !order.orderId ||
+          !serverIds.has(String(order.orderId)),
+      ),
+    ];
+  }, [localOrders, serverOrders]);
   const [storeStatus, setStoreStatus] = useState(null);
   const [schedule, setSchedule] = useState(null);
   const [scheduleError, setScheduleError] = useState("");
@@ -298,19 +331,39 @@ export default function AdminOverview() {
   const todayParts = getBusinessDateParts(now);
   const todayKey = makeDateKey(todayParts.year, todayParts.month, todayParts.day);
 
-  useEffect(() => {
-    const syncOrders = (event) => {
+    useEffect(() => {
+    let active = true;
+
+    const syncLocalOrders = (event) => {
       if (!event?.key || event.key === ORDERS_STORAGE_KEY) {
-        setOrders(readOrders());
-        setOrdersLoading(false);
+        setLocalOrders(readOrders());
       }
     };
-    syncOrders();
-    window.addEventListener("storage", syncOrders);
-    window.addEventListener(ORDERS_UPDATED_EVENT, syncOrders);
+
+    setLocalOrders(readOrders());
+
+    loadEmployeeOrders()
+      .then((loadedOrders) => {
+        if (active) {
+          setServerOrders(loadedOrders);
+        }
+      })
+      .catch((error) => {
+        console.error("Unable to load Overview orders from Supabase.", error);
+      })
+      .finally(() => {
+        if (active) {
+          setOrdersLoading(false);
+        }
+      });
+
+    window.addEventListener("storage", syncLocalOrders);
+    window.addEventListener(ORDERS_UPDATED_EVENT, syncLocalOrders);
+
     return () => {
-      window.removeEventListener("storage", syncOrders);
-      window.removeEventListener(ORDERS_UPDATED_EVENT, syncOrders);
+      active = false;
+      window.removeEventListener("storage", syncLocalOrders);
+      window.removeEventListener(ORDERS_UPDATED_EVENT, syncLocalOrders);
     };
   }, []);
 

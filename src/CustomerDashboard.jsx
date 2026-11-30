@@ -659,7 +659,7 @@ function CustomerDashboard() {
             : submissionAttempt.proofPath,
       };
       let proofPath = orderSubmissionRef.current.proofPath;
-      if (paymentData.proof && !proofPath) {
+      if (paymentData.orderType !== "Delivery" && paymentData.proof && !proofPath) {
         proofPath = await uploadPaymentProof(paymentData.proof);
         orderSubmissionRef.current.proof = paymentData.proof;
         orderSubmissionRef.current.proofPath = proofPath;
@@ -671,7 +671,7 @@ function CustomerDashboard() {
         orderSource: "Customer",
         paymentMethod: paymentData.paymentMethod,
         referenceNumber: paymentData.referenceNumber || "",
-        paymentProofPath: proofPath || null,
+        paymentProofPath: paymentData.orderType === "Delivery" ? null : proofPath || null,
         items: cartItems.map((item) => ({
           menuItemId: item.menuItemId,
           variantId: item.variantId,
@@ -707,7 +707,7 @@ function CustomerDashboard() {
           paymentMethod: paymentData.paymentMethod,
           paymentStatus: serverOrder.paymentStatus,
           paymentReference: paymentData.referenceNumber || "",
-          paymentProofPath: proofPath || null,
+          paymentProofPath: paymentData.orderType === "Delivery" ? null : proofPath || null,
           deliveryAddressId: paymentData.deliveryAddressId || null,
           deliveryAddress: paymentData.deliveryAddress ? { ...paymentData.deliveryAddress } : null,
           orderStatus: serverOrder.orderStatus,
@@ -991,9 +991,10 @@ function CustomerDashboard() {
                 <p>
                   <span className="text-[#A1A1AA]">Total</span>
                   <br />
-                  <strong className="text-[#E63946]">
-                    {money(confirmationOrder.total)}
+                    <strong className="text-[#E63946]">
+                      {money(confirmationOrder.total)}
                   </strong>
+                    {confirmationOrder.orderType === "Delivery" && confirmationOrder.deliveryFeeConfirmed !== true && <small className="mt-1 block text-xs font-normal text-yellow-200">Subtotal shown. Delivery fee and final total are pending staff confirmation.</small>}
                 </p>
               </div>
               {confirmationOrder.orderType === "Delivery" &&
@@ -1022,12 +1023,22 @@ function CustomerDashboard() {
                         Landmark: {confirmationOrder.deliveryAddress.landmark}
                       </p>
                     )}
+                    {confirmationOrder.deliveryFeeConfirmed === true ? (
+                      <p className="mt-2 font-bold text-emerald-300">Delivery fee confirmed: {money(confirmationOrder.deliveryFee || 0)}</p>
+                    ) : (
+                      <p className="mt-2 font-bold text-yellow-200">Delivery fee pending staff confirmation.</p>
+                    )}
                   </div>
                 )}
-              {confirmationOrder.paymentMethod === "GCash" && (
+              {confirmationOrder.paymentMethod === "GCash" && confirmationOrder.paymentStatus === "Pending Verification" && (
                 <p className="mt-5 rounded-xl border border-yellow-400/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200">
                   Your GCash payment is pending verification. It will not be
                   marked as paid until authorized staff confirms it.
+                </p>
+              )}
+              {confirmationOrder.orderType === "Delivery" && confirmationOrder.deliveryFeeConfirmed === true && confirmationOrder.paymentStatus === "Unpaid" && (
+                <p className="mt-5 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
+                  Your delivery fee is confirmed. Submit GCash reference details and payment proof from My Orders if you want to pay by GCash.
                 </p>
               )}
               <div className="mt-6 space-y-3">

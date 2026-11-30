@@ -10,6 +10,53 @@ export async function loadEmployeeOrders() {
   return data.orders;
 }
 
+export async function loadEmployeePaymentReviews() {
+  const { data, error } = await supabase.functions.invoke("employee-order-management", {
+    body: { action: "list_payment_reviews" },
+  });
+  if (error || !data?.success || !Array.isArray(data.reviews)) {
+    throw new Error("Payment reviews could not be loaded. Please try again.");
+  }
+  return data.reviews;
+}
+
+export async function getEmployeePaymentProofUrl(orderId, paymentId) {
+  if (!orderId || !paymentId) throw new Error("A valid payment is required.");
+  const { data, error } = await supabase.functions.invoke("employee-order-management", {
+    body: { action: "get_payment_proof_url", orderId, paymentId },
+  });
+  if (error || !data?.success || typeof data.url !== "string") {
+    throw new Error(data?.error || "The payment proof could not be opened. Please try again.");
+  }
+  return data.url;
+}
+
+export async function resolveEmployeeGcashPayment(orderId, paymentId, decision) {
+  if (!orderId || !paymentId || !["approve", "reject"].includes(decision)) {
+    throw new Error("A valid payment decision is required.");
+  }
+  const { data, error } = await supabase.functions.invoke("employee-order-management", {
+    body: { action: "resolve_gcash_payment", orderId, paymentId, decision },
+  });
+  if (error) throw new Error("The payment decision could not be saved. Please try again.");
+  if (!data?.success || !data.payment) {
+    throw new Error(data?.error || "The payment decision could not be saved.");
+  }
+  return data.payment;
+}
+
+export async function markEmployeeCashPaymentPaid(orderId, paymentId) {
+  if (!orderId || !paymentId) throw new Error("A valid Cash payment is required.");
+  const { data, error } = await supabase.functions.invoke("employee-order-management", {
+    body: { action: "mark_cash_payment_paid", orderId, paymentId },
+  });
+  if (error) throw new Error("The Cash payment could not be confirmed. Please try again.");
+  if (!data?.success || !data.payment) {
+    throw new Error(data?.error || "The Cash payment could not be confirmed.");
+  }
+  return data.payment;
+}
+
 export async function setOrderDeliveryFee(orderId, deliveryFee) {
   const numericFee = Number(deliveryFee);
   if (!orderId || !Number.isFinite(numericFee) || numericFee < 0) {

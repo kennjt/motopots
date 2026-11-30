@@ -111,6 +111,18 @@ function safePaymentRetryMessage(error: unknown) {
   return "The GCash payment retry could not be submitted. Please try again.";
 }
 
+function safePaymentSubmissionMessage(error: unknown) {
+  const code = typeof error === "object" && error !== null && "code" in error
+    ? String((error as { code?: unknown }).code || "")
+    : "";
+  if (code === "42501") return "You are not authorized to submit this payment.";
+  if (code === "P0002") return "The order could not be found.";
+  if (code === "22023") return "The GCash payment details are invalid.";
+  if (code === "55000") return "This order is not ready to accept a GCash payment.";
+  if (code === "23505") return "This payment submission was already processed or conflicts with an existing attempt.";
+  return "The GCash payment could not be submitted. Please try again.";
+}
+
 async function handle(request: Request) {
   const origin = request.headers.get("origin");
   if (origin && !allowedOrigins.includes(origin)) return respond(request, 403, { error: "Origin is not allowed." });
@@ -156,6 +168,37 @@ async function handle(request: Request) {
       return respond(request, 200, { success: true, order: cancellation });
     }
 
+    if (body.action === "submit_gcash_payment") {
+      if (typeof body.orderId !== "string" || typeof body.idempotencyKey !== "string") {
+        return respond(request, 400, { error: "A valid order and payment-attempt key are required." });
+      }
+      const proofPath = typeof body.paymentProofPath === "string" ? body.paymentProofPath : null;
+      if (!isOwnedProofPath(proofPath, authUserId)) {
+        return respond(request, 400, { error: "A valid customer-owned GCash proof is required." });
+      }
+      const { data: payment, error: paymentError } = await admin.rpc("submit_customer_gcash_payment", {
+        p_auth_user_id: authUserId,
+        p_order_id: body.orderId,
+        p_request: {
+          idempotencyKey: body.idempotencyKey,
+          referenceNumber: body.referenceNumber,
+          paymentProofPath: proofPath,
+        },
+      });
+      if (paymentError) {
+        console.error("Customer GCash payment submission failed", paymentError);
+        return respond(request, 400, {
+          error: safePaymentSubmissionMessage(paymentError),
+          proofCleanedUp: false,
+          proofReconciliationRequired: true,
+        });
+      }
+      if (payment?.duplicate && payment.paymentProofPath !== proofPath && isOwnedProofPath(proofPath, authUserId)) {
+        await admin.storage.from("payment-proofs").remove([proofPath]);
+      }
+      return respond(request, 200, { success: true, order: payment });
+    }
+
     if (body.action === "retry_gcash_payment") {
       if (typeof body.orderId !== "string" || typeof body.idempotencyKey !== "string") {
         return respond(request, 400, { error: "A valid order and payment-attempt key are required." });
@@ -191,11 +234,15 @@ async function handle(request: Request) {
     }
 
     const paymentMethod = body.paymentMethod;
+    const orderType = body.orderType;
     const proofPath = typeof body.paymentProofPath === "string" ? body.paymentProofPath : null;
-    if (paymentMethod === "GCash" && !isOwnedProofPath(proofPath, authUserId)) {
+    if (orderType === "Delivery" && paymentMethod === "GCash" && (body.referenceNumber || proofPath)) {
+      return respond(request, 400, { error: "Delivery GCash details can be submitted after the delivery fee is confirmed." });
+    }
+    if (orderType !== "Delivery" && paymentMethod === "GCash" && !isOwnedProofPath(proofPath, authUserId)) {
       return respond(request, 400, { error: "A valid customer-owned GCash proof is required." });
     }
-    if (paymentMethod === "GCash" && !(await proofExists(String(proofPath), authUserId))) {
+    if (orderType !== "Delivery" && paymentMethod === "GCash" && !(await proofExists(String(proofPath), authUserId))) {
       return respond(request, 400, { error: "The payment proof could not be verified. Please upload it again." });
     }
     if (paymentMethod === "Cash" && proofPath) {

@@ -11,12 +11,16 @@ import {
 } from "./data/orderStorage";
 import { deductOrderRecipeStock } from "./data/inventoryStorage";
 import { ImageWithSkeleton } from "./components/common/Skeleton";
-import { showConfirm, showError, showSuccess } from "./utils/swal";
+import { showConfirm, showError, showSuccess, showWarning } from "./utils/swal";
 import AdminMenuCatalog from "./components/admin/AdminMenuCatalog";
 import { useEmployeeAuth } from "./auth/employeeAuthContext";
 import {
+  getEmployeePaymentProofUrl,
   loadEmployeeOrders,
+  loadEmployeePaymentReviews,
+  markEmployeeCashPaymentPaid,
   resolveEmployeeCancellation,
+  resolveEmployeeGcashPayment,
   setEmployeeOrderStatus,
   setOrderDeliveryFee,
 } from "./data/employeeOrderService";
@@ -231,12 +235,31 @@ function mergeOrderSources(serverOrders, localOrders) {
   ];
 }
 
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function canMarkCashPaymentPaid(order) {
+  return Boolean(
+    order.orderId
+      && uuidPattern.test(String(order.orderId))
+      && order.paymentId
+      && uuidPattern.test(String(order.paymentId))
+      && order.paymentMethod === "Cash"
+      && order.paymentStatus === "Unpaid",
+  );
+}
+
 function AdminDashboard({ embedded = false, page = "overview", showPageHeading = true }) {
   const navigate = useNavigate();
   const { signOut } = useEmployeeAuth();
   const [localOrders, setLocalOrders] = useState(readOrders);
   const [serverOrders, setServerOrders] = useState([]);
   const [serverOrderError, setServerOrderError] = useState("");
+  const [paymentReviews, setPaymentReviews] = useState([]);
+  const [paymentReviewError, setPaymentReviewError] = useState("");
+  const [paymentProofUrls, setPaymentProofUrls] = useState({});
+  const [loadingPaymentProof, setLoadingPaymentProof] = useState(null);
+  const [savingPaymentDecision, setSavingPaymentDecision] = useState(null);
+  const [savingCashPayment, setSavingCashPayment] = useState(null);
   const [today] = useState(() => new Date());
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All statuses");
@@ -328,15 +351,18 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
     };
     loadMenuCatalog();
     let mounted = true;
-    loadEmployeeOrders()
-      .then((loadedOrders) => {
+    Promise.all([loadEmployeeOrders(), loadEmployeePaymentReviews()])
+      .then(([loadedOrders, loadedReviews]) => {
         if (!mounted) return;
         setServerOrders(loadedOrders);
+        setPaymentReviews(loadedReviews);
         setServerOrderError("");
+        setPaymentReviewError("");
       })
       .catch((error) => {
         if (!mounted) return;
         setServerOrderError(error.message || "Orders could not be loaded.");
+        setPaymentReviewError(error.message || "Payment reviews could not be loaded.");
       });
     window.addEventListener("storage", syncOrders);
     window.addEventListener(ORDERS_UPDATED_EVENT, syncOrders);
@@ -617,6 +643,76 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
       showError("Delivery fee could not be saved", error.message || "Please try again.");
     } finally {
       setSavingDeliveryFee(null);
+    }
+  };
+
+  const openPaymentProof = async (review) => {
+    if (paymentProofUrls[review.paymentId] || loadingPaymentProof === review.paymentId) return;
+    setLoadingPaymentProof(review.paymentId);
+    try {
+      const url = await getEmployeePaymentProofUrl(review.orderId, review.paymentId);
+      setPaymentProofUrls((current) => ({ ...current, [review.paymentId]: url }));
+    } catch (error) {
+      showError("Payment proof unavailable", error.message || "The payment proof could not be opened.");
+    } finally {
+      setLoadingPaymentProof(null);
+    }
+  };
+
+  const decidePayment = async (review, decision) => {
+    if (savingPaymentDecision) return;
+    setSavingPaymentDecision(`${review.paymentId}:${decision}`);
+    try {
+      await resolveEmployeeGcashPayment(review.orderId, review.paymentId, decision);
+      setPaymentReviews((current) => current.filter((item) => item.paymentId !== review.paymentId));
+      setPaymentProofUrls((current) => {
+        const next = { ...current };
+        delete next[review.paymentId];
+        return next;
+      });
+      showSuccess(
+        decision === "approve" ? "Payment approved" : "Payment rejected",
+        decision === "approve" ? "The GCash payment is now marked Paid." : "The rejected payment was preserved for payment history.",
+      );
+      try {
+        const [loadedOrders, loadedReviews] = await Promise.all([
+          loadEmployeeOrders(),
+          loadEmployeePaymentReviews(),
+        ]);
+        setServerOrders(loadedOrders);
+        setPaymentReviews(loadedReviews);
+      } catch (refreshError) {
+        showWarning(
+          "Payment decision saved",
+          `The payment was ${decision === "approve" ? "approved" : "rejected"}, but the dashboard could not refresh. Please reload the page. ${refreshError.message || ""}`.trim(),
+        );
+      }
+    } catch (error) {
+      showError("Payment decision failed", error.message || "The payment decision could not be saved.");
+    } finally {
+      setSavingPaymentDecision(null);
+    }
+  };
+
+  const confirmCashPayment = async (order) => {
+    if (savingCashPayment || !order.orderId || !order.paymentId) return;
+    const result = await showConfirm({
+      title: "Mark Cash payment as Paid?",
+      text: `Confirm receipt of ${formatMoney(Number(order.total || 0))} for order #${formatOrderId(order.id)}.`,
+      confirmText: "Mark as Paid",
+      cancelText: "Cancel",
+    });
+    if (!result.isConfirmed) return;
+    setSavingCashPayment(order.paymentId);
+    try {
+      await markEmployeeCashPaymentPaid(order.orderId, order.paymentId);
+      const refreshedOrders = await loadEmployeeOrders();
+      setServerOrders(refreshedOrders);
+      showSuccess("Cash payment confirmed", "The payment is now marked Paid.");
+    } catch (error) {
+      showError("Cash payment could not be confirmed", error.message || "Please try again.");
+    } finally {
+      setSavingCashPayment(null);
     }
   };
 
@@ -1081,6 +1177,56 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
               </p>
             )}
 
+            {paymentReviewError && (
+              <p className="m-0 border-b border-amber-400/20 bg-amber-400/5 px-5 py-3 text-xs font-semibold text-amber-200 sm:px-6">
+                {paymentReviewError}
+              </p>
+            )}
+
+            <div className="border-b border-white/[0.07] px-5 py-5 sm:px-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="m-0 text-sm font-extrabold">GCash payment review</h3>
+                  <p className="mb-0 mt-1 text-xs text-[#85858F]">Pending GCash submissions require staff or owner verification.</p>
+                </div>
+                <span className="rounded-full bg-amber-400/10 px-2.5 py-1 text-[10px] font-bold text-amber-200">{paymentReviews.length} pending</span>
+              </div>
+              {paymentReviews.length === 0 ? (
+                <p className="mb-0 mt-4 text-xs text-[#85858F]">No GCash payments are waiting for review.</p>
+              ) : (
+                <div className="mt-4 space-y-3">
+                  {paymentReviews.map((review) => {
+                    const proofUrl = paymentProofUrls[review.paymentId];
+                    return (
+                      <article key={review.paymentId} className="rounded-xl border border-white/[0.07] bg-[#1B1B22] p-4">
+                        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                          <div className="min-w-0 space-y-1 text-xs">
+                            <p className="m-0 font-extrabold text-white">Order #{review.orderNo || review.orderId}</p>
+                            <p className="m-0 text-[#C5C5CC]">{review.customer?.name || "Customer"} · {formatMoney(Number(review.amount) || 0)}</p>
+                            <p className="m-0 text-[#A1A1AA]">Reference: <span className="font-bold text-white">{review.referenceNumber || "Not provided"}</span></p>
+                            <p className="m-0 text-[#85858F]">Submitted: {review.submittedAt ? new Date(review.submittedAt).toLocaleString() : "Date unavailable"}</p>
+                            {review.deliveryAddress?.formatted && <p className="m-0 text-[#85858F]">Delivery: {review.deliveryAddress.formatted}</p>}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button type="button" onClick={() => openPaymentProof(review)} disabled={!review.proofPathAvailable || loadingPaymentProof === review.paymentId} className="rounded-lg border border-white/[0.1] px-3 py-2 text-[10px] font-bold text-[#D1D1D6] disabled:cursor-not-allowed disabled:opacity-50">
+                              {loadingPaymentProof === review.paymentId ? "Opening…" : proofUrl ? "Proof opened" : "View proof"}
+                            </button>
+                            <button type="button" onClick={() => decidePayment(review, "reject")} disabled={Boolean(savingPaymentDecision)} className="rounded-lg border border-red-400/30 px-3 py-2 text-[10px] font-bold text-red-200 disabled:cursor-not-allowed disabled:opacity-50">
+                              {savingPaymentDecision === `${review.paymentId}:reject` ? "Rejecting…" : "Reject"}
+                            </button>
+                            <button type="button" onClick={() => decidePayment(review, "approve")} disabled={Boolean(savingPaymentDecision)} className="rounded-lg bg-emerald-400/15 px-3 py-2 text-[10px] font-bold text-emerald-200 disabled:cursor-not-allowed disabled:opacity-50">
+                              {savingPaymentDecision === `${review.paymentId}:approve` ? "Approving…" : "Approve"}
+                            </button>
+                          </div>
+                        </div>
+                        {proofUrl && <img src={proofUrl} alt={`GCash proof for order ${review.orderNo || review.orderId}`} className="mt-4 max-h-80 max-w-full rounded-lg border border-white/[0.08] object-contain" />}
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             {filteredOrders.length === 0 ? (
               <div className="px-5 py-12 text-center sm:px-6">
                 <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#202027] text-[#92929B]">
@@ -1121,6 +1267,7 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                         <th className="px-4 py-3.5">Items</th>
                         <th className="px-4 py-3.5">Total</th>
                         <th className="px-4 py-3.5">Delivery fee</th>
+                        <th className="px-4 py-3.5">Payment</th>
                         <th className="px-4 py-3.5">Status</th>
                         {page === "order-history" && (
                           <th className="px-4 py-3.5">Status changes</th>
@@ -1154,6 +1301,12 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                             {formatMoney(order.total)}
                           </td>
                           <td className="px-4 py-4">
+                            <div className="space-y-2">
+                              <p className="m-0 text-[10px] font-bold text-[#C5C5CC]">{order.paymentMethod || "Not recorded"}</p>
+                              <p className="m-0 text-[10px] text-[#85858F]">{order.paymentStatus || "Not recorded"}</p>
+                            </div>
+                          </td>
+                          <td className="px-4 py-4">
                             {order.orderType === "Delivery" ? (
                               <div className="flex items-center gap-1">
                                 <input
@@ -1164,9 +1317,10 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                                   onChange={(event) => setDeliveryFeeDrafts((current) => ({ ...current, [order.id]: event.target.value }))}
                                   className="w-20 rounded-lg border border-white/[0.08] bg-[#1B1B22] px-2 py-1.5 text-[10px] text-white"
                                   aria-label={`Delivery fee for order ${formatOrderId(order.id)}`}
-                                  disabled={!order.orderId || savingDeliveryFee === order.id}
+                                  disabled={!order.orderId || savingDeliveryFee === order.id || order.deliveryFeeConfirmed === true}
                                 />
-                                <button type="button" onClick={() => saveDeliveryFee(order)} disabled={!order.orderId || savingDeliveryFee === order.id} className="rounded-lg bg-[#E63946]/15 px-2 py-1.5 text-[10px] font-bold text-[#FF8A93] disabled:opacity-50">Save</button>
+                                <button type="button" onClick={() => saveDeliveryFee(order)} disabled={!order.orderId || savingDeliveryFee === order.id || order.deliveryFeeConfirmed === true} className="rounded-lg bg-[#E63946]/15 px-2 py-1.5 text-[10px] font-bold text-[#FF8A93] disabled:opacity-50">Save</button>
+                                <span className={`text-[10px] font-bold ${order.deliveryFeeConfirmed === true ? "text-emerald-300" : "text-yellow-200"}`}>{order.deliveryFeeConfirmed === true ? "Confirmed" : "Pending"}</span>
                               </div>
                             ) : "—"}
                           </td>
@@ -1204,7 +1358,13 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                             </td>
                           )}
                           <td className="px-6 py-4 text-right">
-                            {getOrderStatus(order) === "Cancellation Requested" ? (
+                            <div className="flex flex-wrap justify-end gap-2">
+                              {canMarkCashPaymentPaid(order) && (
+                                <button type="button" onClick={() => confirmCashPayment(order)} disabled={savingCashPayment === order.paymentId} className="rounded-lg bg-emerald-500/15 px-2.5 py-2 text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50">
+                                  {savingCashPayment === order.paymentId ? "Saving…" : "Mark as Paid"}
+                                </button>
+                              )}
+                              {getOrderStatus(order) === "Cancellation Requested" ? (
                               <div className="flex justify-end gap-2">
                                 <button type="button" onClick={() => resolveCancellationRequest(order.id, true)} className="rounded-lg bg-emerald-500/15 px-2.5 py-2 text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/25">Approve</button>
                                 <button type="button" onClick={() => resolveCancellationRequest(order.id, false)} className="rounded-lg border border-white/[0.08] px-2.5 py-2 text-[10px] font-bold text-[#D1D1D6] hover:bg-[#1B1B22]">Decline</button>
@@ -1230,7 +1390,8 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                                   ))}
                                 </select>
                               </label>
-                            )}
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -1272,9 +1433,10 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                             value={deliveryFeeDrafts[order.id] ?? order.deliveryFee ?? 0}
                             onChange={(event) => setDeliveryFeeDrafts((current) => ({ ...current, [order.id]: event.target.value }))}
                             className="w-24 rounded-lg border border-white/[0.08] bg-[#141419] px-2 py-1.5 text-white"
-                            disabled={!order.orderId || savingDeliveryFee === order.id}
+                            disabled={!order.orderId || savingDeliveryFee === order.id || order.deliveryFeeConfirmed === true}
                           />
-                          <button type="button" onClick={() => saveDeliveryFee(order)} disabled={!order.orderId || savingDeliveryFee === order.id} className="rounded-lg bg-[#E63946]/15 px-2.5 py-1.5 font-bold text-[#FF8A93] disabled:opacity-50">Save</button>
+                          <button type="button" onClick={() => saveDeliveryFee(order)} disabled={!order.orderId || savingDeliveryFee === order.id || order.deliveryFeeConfirmed === true} className="rounded-lg bg-[#E63946]/15 px-2.5 py-1.5 font-bold text-[#FF8A93] disabled:opacity-50">Save</button>
+                          <span className={`font-bold ${order.deliveryFeeConfirmed === true ? "text-emerald-300" : "text-yellow-200"}`}>{order.deliveryFeeConfirmed === true ? "Fee confirmed" : "Fee pending"}</span>
                         </div>
                       )}
                       <p className="mb-3 mt-3 text-[11px] text-[#9999A2]">
@@ -1283,6 +1445,7 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                           .join(", ") || "No item details"}
                       </p>
                       <div className="mb-3 rounded-lg bg-[#141419] p-3 text-[10px]">
+                        <p className="m-0 font-bold text-[#D1D1D6]">Payment: {order.paymentMethod || "Not recorded"} · {order.paymentStatus || "Not recorded"}</p>
                         <p className="m-0 font-bold text-[#D1D1D6]">
                           Current status: {getOrderStatus(order)}
                         </p>
@@ -1311,6 +1474,11 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                           </ol>
                         )}
                       </div>
+                      {canMarkCashPaymentPaid(order) && (
+                        <button type="button" onClick={() => confirmCashPayment(order)} disabled={savingCashPayment === order.paymentId} className="mb-3 w-full rounded-lg bg-emerald-500/15 px-3 py-2 text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50">
+                          {savingCashPayment === order.paymentId ? "Saving…" : "Mark as Paid"}
+                        </button>
+                      )}
                       {getOrderStatus(order) === "Cancellation Requested" ? (
                         <div className="flex flex-wrap gap-2 border-t border-white/[0.06] pt-3">
                           <button type="button" onClick={() => resolveCancellationRequest(order.id, true)} className="rounded-lg bg-emerald-500/15 px-3 py-2 text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/25">Approve cancellation</button>

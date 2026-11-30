@@ -3,6 +3,10 @@ import { customerSupabase } from "../utils/customerSupabase";
 export const ORDER_SUBMISSION_ATTEMPT_KEY = "motopots-order-submission-attempt";
 export const PAYMENT_RETRY_ATTEMPT_KEY = "motopots-gcash-payment-retry-attempt";
 
+export function createGcashPaymentAttemptKey() {
+  return createSubmissionUuid();
+}
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function createSubmissionUuid() {
@@ -292,6 +296,44 @@ export async function retryCustomerGcashPayment({
   }
   if (!data?.success || !data.order) {
     throw new Error(data?.error || "The GCash payment retry could not be submitted.");
+  }
+  return data.order;
+}
+
+export async function submitCustomerGcashPayment({
+  orderId,
+  idempotencyKey,
+  referenceNumber,
+  paymentProofPath,
+}) {
+  const { data, error } = await customerSupabase.functions.invoke(
+    "customer-order-submission",
+    {
+      body: {
+        action: "submit_gcash_payment",
+        orderId,
+        idempotencyKey,
+        referenceNumber,
+        paymentProofPath,
+      },
+    },
+  );
+
+  if (error) {
+    let details = null;
+    try {
+      if (error.context instanceof Response) details = await error.context.clone().json();
+    } catch {
+      // The response body may be unavailable after a network failure.
+    }
+    const paymentError = new Error(
+      details?.error || error.message || "The GCash payment could not be submitted.",
+    );
+    paymentError.proofCleanedUp = details?.proofCleanedUp === true;
+    throw paymentError;
+  }
+  if (!data?.success || !data.order) {
+    throw new Error(data?.error || "The GCash payment could not be submitted.");
   }
   return data.order;
 }

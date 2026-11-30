@@ -13,10 +13,12 @@ import { showConfirm, showError, showSuccess } from "../../utils/swal";
 import { uploadPaymentProof } from "../../data/paymentProofStorage";
 import {
   clearGcashPaymentRetryAttempt,
+  createGcashPaymentAttemptKey,
   getOrCreateGcashPaymentRetryAttempt,
   loadCustomerOrders,
   requestCustomerOrderCancellation,
   retryCustomerGcashPayment,
+  submitCustomerGcashPayment,
   setGcashPaymentRetryProofPath,
 } from "../../data/orderSubmissionService";
 
@@ -53,6 +55,12 @@ function MyOrder({ modal = false, onClose, orders: providedOrders, onOrdersChang
   const [retryReference, setRetryReference] = useState("");
   const [retryProof, setRetryProof] = useState(null);
   const [retryingOrderId, setRetryingOrderId] = useState(null);
+  const [gcashPaymentTarget, setGcashPaymentTarget] = useState(null);
+  const [gcashPaymentKey, setGcashPaymentKey] = useState(null);
+  const [gcashPaymentReference, setGcashPaymentReference] = useState("");
+  const [gcashPaymentProof, setGcashPaymentProof] = useState(null);
+  const [gcashPaymentProofPath, setGcashPaymentProofPath] = useState(null);
+  const [submittingGcashOrderId, setSubmittingGcashOrderId] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -181,6 +189,67 @@ function MyOrder({ modal = false, onClose, orders: providedOrders, onOrdersChang
     }
   };
 
+  const openGcashPayment = (order) => {
+    setGcashPaymentTarget(order);
+    setGcashPaymentKey(createGcashPaymentAttemptKey());
+    setGcashPaymentReference("");
+    setGcashPaymentProof(null);
+    setGcashPaymentProofPath(null);
+  };
+
+  const closeGcashPayment = (force = false) => {
+    if (submittingGcashOrderId && !force) return;
+    setGcashPaymentTarget(null);
+    setGcashPaymentKey(null);
+    setGcashPaymentReference("");
+    setGcashPaymentProof(null);
+    setGcashPaymentProofPath(null);
+  };
+
+  const submitFirstGcashPayment = async () => {
+    if (!gcashPaymentTarget || submittingGcashOrderId) return;
+    if (!/^[A-Za-z0-9-]{6,40}$/.test(gcashPaymentReference.trim())) {
+      showError("Reference number required", "Enter a valid GCash reference number.");
+      return;
+    }
+    if (!gcashPaymentProof && !gcashPaymentProofPath) {
+      showError("Payment proof required", "Upload your GCash payment proof before submitting.");
+      return;
+    }
+    setSubmittingGcashOrderId(gcashPaymentTarget.orderId);
+    try {
+      let proofPath = gcashPaymentProofPath;
+      if (gcashPaymentProof && !proofPath) {
+        proofPath = await uploadPaymentProof(gcashPaymentProof);
+        setGcashPaymentProofPath(proofPath);
+      }
+      await submitCustomerGcashPayment({
+        orderId: gcashPaymentTarget.orderId,
+        idempotencyKey: gcashPaymentKey,
+        referenceNumber: gcashPaymentReference.trim(),
+        paymentProofPath: proofPath,
+      });
+      const serverOrders = await loadCustomerOrders();
+      const currentOrders = readOrders();
+      const serverIds = new Set(serverOrders.map((order) => String(order.orderId)));
+      const mergedOrders = [
+        ...serverOrders,
+        ...currentOrders.filter((order) => !order.orderId || !serverIds.has(String(order.orderId))),
+      ];
+      setOrders(mergedOrders);
+      onOrdersChanged?.(serverOrders);
+      closeGcashPayment(true);
+      showSuccess("GCash payment submitted", "Your payment proof is pending staff verification.");
+    } catch (error) {
+      showError(
+        "GCash payment failed",
+        error instanceof Error ? error.message : "The GCash payment could not be submitted.",
+      );
+    } finally {
+      setSubmittingGcashOrderId(null);
+    }
+  };
+
   const cancelOrder = async () => {
     if (!cancelTarget || requestingCancellationOrderId) return;
     const confirmation = await showConfirm({ title: "Request order cancellation?", text: "Your order will not be cancelled until an admin reviews and approves your request.", confirmText: "Send request", cancelText: "Keep order" });
@@ -305,6 +374,28 @@ function MyOrder({ modal = false, onClose, orders: providedOrders, onOrdersChang
     </div>
   );
 
+  const gcashPaymentDialog = gcashPaymentTarget && (
+    <div className="mobile-modal-backdrop fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" role="presentation">
+      <section role="dialog" aria-modal="true" aria-labelledby="gcash-payment-title" className="w-full max-w-md rounded-2xl border border-white/10 bg-[#15151C] p-6 shadow-2xl shadow-black/40">
+        <h2 id="gcash-payment-title" className="text-xl font-extrabold text-[#F5F5F5]">Submit GCash Payment</h2>
+        <p className="mt-2 text-sm leading-relaxed text-[#A1A1AA]">Your delivery fee is confirmed and your final total is {money(gcashPaymentTarget.total)}. Submit your reference number and proof for staff verification.</p>
+        <label className="mt-4 block text-xs font-bold text-[#A1A1AA]">
+          GCash reference number
+          <input value={gcashPaymentReference} onChange={(event) => setGcashPaymentReference(event.target.value)} maxLength="40" className="mt-1 block w-full rounded-lg border border-white/10 bg-[#22222B] px-3 py-2.5 text-sm text-[#F5F5F5] outline-none focus:border-[#E63946]/60" />
+        </label>
+        <label className="mt-4 block text-xs font-bold text-[#A1A1AA]">
+          Payment proof
+          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { setGcashPaymentProof(event.target.files?.[0] || null); setGcashPaymentProofPath(null); }} className="mt-1 block w-full rounded-lg border border-white/10 bg-[#22222B] px-3 py-2 text-sm text-[#F5F5F5] file:mr-3 file:rounded-md file:border-0 file:bg-[#E63946] file:px-3 file:py-2 file:text-xs file:font-bold file:text-white" />
+        </label>
+        <p className="mt-2 text-xs text-[#777781]">{gcashPaymentProof ? `Selected: ${gcashPaymentProof.name}` : "JPEG, PNG, or WebP up to 5 MB."}</p>
+        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" onClick={closeGcashPayment} disabled={Boolean(submittingGcashOrderId)} className="rounded-xl border border-white/10 px-4 py-2.5 text-sm font-bold text-[#F5F5F5] transition hover:bg-[#22222B] disabled:cursor-not-allowed disabled:opacity-60">Cancel</button>
+          <button type="button" onClick={submitFirstGcashPayment} disabled={Boolean(submittingGcashOrderId)} className="rounded-xl bg-[#E63946] px-4 py-2.5 text-sm font-extrabold text-white transition hover:bg-[#C92D3A] disabled:cursor-not-allowed disabled:opacity-60">{submittingGcashOrderId ? "Submitting…" : "Submit Payment"}</button>
+        </div>
+      </section>
+    </div>
+  );
+
   const orderContent = (
     <main className="mx-auto w-full max-w-4xl px-5 py-10">
         <div className="mb-8 text-center">
@@ -339,6 +430,7 @@ function MyOrder({ modal = false, onClose, orders: providedOrders, onOrdersChang
                       <span className={`rounded-full px-3 py-1 text-sm font-bold ${statusStyles[status] || statusStyles.Pending}`}>{status}</span>
                       {canCancel(order) && <button type="button" onClick={() => { setCancellationRemarks(""); setCancelTarget(order); }} disabled={requestingCancellationOrderId === order.id} className="rounded-lg border border-red-400/30 px-3 py-1.5 text-xs font-extrabold text-red-300 transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50">{requestingCancellationOrderId === order.id ? "Sending request…" : "Request Cancellation"}</button>}
                       {canRetryGcashPayment(order) && <button type="button" onClick={() => openGcashRetry(order)} disabled={retryingOrderId === order.orderId} className="rounded-lg border border-yellow-400/30 px-3 py-1.5 text-xs font-extrabold text-yellow-200 transition hover:bg-yellow-500/10 disabled:cursor-not-allowed disabled:opacity-50">Retry GCash Payment</button>}
+                      {order.orderType === "Delivery" && order.deliveryFeeConfirmed === true && order.paymentStatus === "Unpaid" && order.orderId && <button type="button" onClick={() => openGcashPayment(order)} disabled={submittingGcashOrderId === order.orderId} className="rounded-lg border border-[#E63946]/40 px-3 py-1.5 text-xs font-extrabold text-[#FF929A] transition hover:bg-[#E63946]/10 disabled:cursor-not-allowed disabled:opacity-50">Submit GCash Payment</button>}
                     </div>
                   </div>
                   {status === "Cancellation Requested" && <p className="mt-3 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-200">Cancellation requested. Waiting for admin approval.</p>}
@@ -347,7 +439,7 @@ function MyOrder({ modal = false, onClose, orders: providedOrders, onOrdersChang
                     <span className={`rounded-full px-3 py-1 ${paymentStyles[order.paymentStatus] || paymentStyles.Unpaid}`}>Payment: {order.paymentStatus || "Unpaid"}</span>
                     {order.paymentMethod && <span className="rounded-full bg-[#22222B] px-3 py-1 text-[#A1A1AA]">{order.paymentMethod}</span>}
                   </div>
-                  {order.orderType === "Delivery" && order.deliveryAddress && <div className="mt-4 rounded-xl border border-[#E63946]/25 bg-[#E63946]/5 p-3 text-sm"><p className="font-extrabold text-[#F5F5F5]">Delivery address · {order.deliveryAddress.label}</p><p className="mt-1 text-[#A1A1AA]">{[order.deliveryAddress.houseNumber, order.deliveryAddress.street, order.deliveryAddress.subdivision, order.deliveryAddress.barangay, order.deliveryAddress.city, order.deliveryAddress.province, order.deliveryAddress.region, order.deliveryAddress.postalCode].filter(Boolean).join(", ")}</p>{order.deliveryAddress.landmark && <p className="mt-1 text-[#A1A1AA]">Landmark: {order.deliveryAddress.landmark}</p>}</div>}
+                   {order.orderType === "Delivery" && order.deliveryAddress && <div className="mt-4 rounded-xl border border-[#E63946]/25 bg-[#E63946]/5 p-3 text-sm"><p className="font-extrabold text-[#F5F5F5]">Delivery address · {order.deliveryAddress.label}</p><p className="mt-1 text-[#A1A1AA]">{[order.deliveryAddress.houseNumber, order.deliveryAddress.street, order.deliveryAddress.subdivision, order.deliveryAddress.barangay, order.deliveryAddress.city, order.deliveryAddress.province, order.deliveryAddress.region, order.deliveryAddress.postalCode].filter(Boolean).join(", ")}</p>{order.deliveryAddress.landmark && <p className="mt-1 text-[#A1A1AA]">Landmark: {order.deliveryAddress.landmark}</p>}{order.deliveryFeeConfirmed === true ? <p className="mt-2 font-bold text-emerald-300">Delivery fee confirmed: {money(order.deliveryFee || 0)}</p> : <p className="mt-2 font-bold text-yellow-200">Delivery fee pending staff confirmation.</p>}</div>}
                   <div className="mt-4 space-y-3">
                     {(order.items || []).map((item) => (
                       <div key={item.id || item.name} className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -362,7 +454,7 @@ function MyOrder({ modal = false, onClose, orders: providedOrders, onOrdersChang
                     ))}
                   </div>
                   <div className="mt-5 flex justify-between border-t border-white/10 pt-4 text-lg font-extrabold text-[#F5F5F5]">
-                    <span>{order.orderType === "Delivery" ? `Subtotal ${money(order.subtotal || 0)} + Delivery ${money(order.deliveryFee || 0)}` : "Total"}</span>
+                     <span>{order.orderType === "Delivery" ? order.deliveryFeeConfirmed === true ? `Subtotal ${money(order.subtotal || 0)} + Delivery ${money(order.deliveryFee || 0)}` : `Subtotal ${money(order.subtotal || 0)} · Delivery fee pending` : "Total"}</span>
                     <span className="font-heading font-bold text-[#E63946]">{money(order.total)}</span>
                   </div>
                 </article>
@@ -406,6 +498,7 @@ function MyOrder({ modal = false, onClose, orders: providedOrders, onOrdersChang
           {orderContent}
           {cancelDialog}
           {retryDialog}
+          {gcashPaymentDialog}
         </section>
       </div>
     );
@@ -417,6 +510,7 @@ function MyOrder({ modal = false, onClose, orders: providedOrders, onOrdersChang
       {orderContent}
       {cancelDialog}
       {retryDialog}
+      {gcashPaymentDialog}
     </div>
   );
 }

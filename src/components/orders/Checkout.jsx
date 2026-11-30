@@ -401,7 +401,7 @@ function Checkout({
       );
       return;
     }
-    if (paymentMethod === "Cash" && cashValue < subtotal) {
+    if (orderType !== "Delivery" && paymentMethod === "Cash" && cashValue < subtotal) {
       setError("Cash received must be at least the order total.");
       showWarning(
         "Insufficient cash",
@@ -410,6 +410,7 @@ function Checkout({
       return;
     }
     if (
+      orderType !== "Delivery" &&
       paymentMethod === "GCash" &&
       (!/^[A-Za-z0-9-]{6,40}$/.test(referenceNumber.trim()) ||
         (!proof && !hasReusableOrderSubmissionProof(cartItems)))
@@ -431,8 +432,8 @@ function Checkout({
         paymentMethod,
         cashReceived: paymentMethod === "Cash" ? cashValue : null,
         change: paymentMethod === "Cash" ? change : null,
-        referenceNumber: paymentMethod === "GCash" ? referenceNumber.trim() : "",
-        proof: paymentMethod === "GCash" ? proof : null,
+        referenceNumber: orderType !== "Delivery" && paymentMethod === "GCash" ? referenceNumber.trim() : "",
+        proof: orderType !== "Delivery" && paymentMethod === "GCash" ? proof : null,
         deliveryAddressId: orderType === "Delivery" ? selectedAddress.id : null,
         deliveryAddress: orderType === "Delivery" ? { ...selectedAddress } : null,
       });
@@ -667,17 +668,22 @@ function Checkout({
             </div>
             {paymentMethod === "Cash" ? (
               <div className="mt-4 rounded-xl bg-[#22222B]/70 p-4">
+                {orderType === "Delivery" && (
+                  <p className="mb-3 rounded-lg border border-yellow-400/30 bg-yellow-500/10 px-3 py-2 text-xs text-yellow-200">
+                    Staff will confirm the delivery fee before the final amount is known. You can pay the confirmed total in cash upon delivery.
+                  </p>
+                )}
                 <label className="text-sm font-bold text-[#F5F5F5]">
                   Amount you will pay
                   <input
                     className={`mt-1.5 ${inputClass}`}
                     type="number"
-                    min={subtotal}
+                    min={orderType === "Delivery" ? 0 : subtotal}
                     step="0.01"
                     value={cashAmount}
                     onChange={(event) => setCashAmount(event.target.value)}
-                    placeholder={formatMoney(subtotal)}
-                    required
+                    placeholder={orderType === "Delivery" ? "Enter after fee confirmation" : formatMoney(subtotal)}
+                    required={orderType !== "Delivery"}
                   />
                 </label>
                 <p
@@ -692,6 +698,12 @@ function Checkout({
               </div>
             ) : (
               <div className="mt-4 space-y-4 rounded-xl bg-[#22222B]/70 p-4">
+                {orderType === "Delivery" ? (
+                  <div className="rounded-lg border border-dashed border-yellow-400/40 bg-yellow-500/10 p-3 text-sm text-yellow-200">
+                    <p className="font-bold text-[#F5F5F5]">GCash payment after delivery-fee confirmation</p>
+                    <p className="mt-1">Submit your order first. Staff will review your address and confirm the delivery fee. GCash reference details and proof can be submitted from My Orders after the final total is ready.</p>
+                  </div>
+                ) : (
                 <div className="rounded-lg border border-dashed border-[#E63946]/50 p-3 text-sm text-[#A1A1AA]">
                   <p className="font-bold text-[#F5F5F5]">
                     GCash details pending setup
@@ -705,6 +717,8 @@ function Checkout({
                     Exact amount: {formatMoney(subtotal)}
                   </p>
                 </div>
+                )}
+                {orderType !== "Delivery" && (
                 <label className="text-sm font-bold text-[#F5F5F5]">
                   Reference Number
                   <input
@@ -715,6 +729,8 @@ function Checkout({
                     required
                   />
                 </label>
+                )}
+                {orderType !== "Delivery" && (
                 <label className="text-sm font-bold text-[#F5F5F5]">
                   Payment Proof
                   <input
@@ -725,6 +741,7 @@ function Checkout({
                     required
                   />
                 </label>
+                )}
                 {proof && (
                   <p className="text-xs text-green-300">
                     Selected: {proof.name}
@@ -794,7 +811,7 @@ function Checkout({
           <div className="mt-5 flex shrink-0 justify-between border-t border-white/10 pt-4 text-lg font-extrabold text-[#F5F5F5]">
             <span>Total</span>
             <span className="font-heading font-bold text-[#E63946]">
-              {formatMoney(subtotal)}
+              {orderType === "Delivery" ? `${formatMoney(subtotal)} + delivery fee to be confirmed` : formatMoney(subtotal)}
             </span>
           </div>
         </aside>

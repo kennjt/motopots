@@ -90,21 +90,37 @@ declare
 begin
   if p_auth_user_id is null then raise exception 'Authentication is required.' using errcode = '42501'; end if;
   if coalesce(p_request->>'idempotencyKey', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then raise exception 'A valid idempotency key is required.' using errcode = '22023'; end if;
-  if jsonb_typeof(p_request->'items') <> 'array' or jsonb_array_length(p_request->'items') = 0 then
-    raise exception 'The order must contain at least one item.' using errcode = '22023';
-  end if;
+  if jsonb_typeof(p_request->'items') is distinct from 'array' then
+  raise exception 'The order must contain at least one item.' using errcode = '22023';
+end if;
+
+if jsonb_array_length(p_request->'items') = 0 then
+  raise exception 'The order must contain at least one item.' using errcode = '22023';
+end if;
   if v_order_type not in ('Dine-in', 'Pickup', 'Delivery') then raise exception 'Invalid order type.' using errcode = '22023'; end if;
   if v_payment_method not in ('Cash', 'GCash') then raise exception 'Invalid payment method.' using errcode = '22023'; end if;
-  if v_payment_method = 'GCash' and coalesce(p_request->>'referenceNumber', '') !~ '^[A-Za-z0-9-]{6,40}$' then raise exception 'Invalid GCash reference number.' using errcode = '22023'; end if;
+  if v_payment_method = 'GCash' and v_order_type <> 'Delivery' and coalesce(p_request->>'referenceNumber', '') !~ '^[A-Za-z0-9-]{6,40}$' then raise exception 'Invalid GCash reference number.' using errcode = '22023'; end if;
   if p_request->>'orderSource' is not null and p_request->>'orderSource' <> 'Customer' then raise exception 'Invalid order source.' using errcode = '22023'; end if;
   if p_request->>'orderStatus' is not null or p_request->>'paymentStatus' is not null or p_request->>'employeeId' is not null then
     raise exception 'Customers cannot provide managed order fields.' using errcode = '42501';
   end if;
   if v_order_type = 'Delivery' and jsonb_typeof(p_request->'deliveryAddress') <> 'object' then raise exception 'Delivery address is required.' using errcode = '22023'; end if;
-  if v_order_type = 'Delivery' and (lower(trim(p_request->'deliveryAddress'->>'province')) <> 'camarines sur' or lower(trim(p_request->'deliveryAddress'->>'city')) <> 'sipocot') then raise exception 'Delivery is limited to Sipocot, Camarines Sur.' using errcode = '22023'; end if;
+  if v_order_type = 'Delivery' and (lower(trim(coalesce(p_request->'deliveryAddress'->>'province', ''))) <> 'camarines sur' or lower(trim(coalesce(p_request->'deliveryAddress'->>'city', ''))) <> 'sipocot') then raise exception 'Delivery is limited to Sipocot, Camarines Sur.' using errcode = '22023'; end if;
   if v_order_type = 'Delivery' and (coalesce(trim(p_request->'deliveryAddress'->>'recipientName'), '') = '' or coalesce(trim(p_request->'deliveryAddress'->>'recipientContact'), '') = '') then raise exception 'Delivery recipient details are required.' using errcode = '22023'; end if;
-  if v_payment_method = 'GCash' and not (p_request ? 'paymentProofPath') then raise exception 'GCash proof is required.' using errcode = '22023'; end if;
-  if v_payment_method = 'GCash' and (p_request->>'paymentProofPath' is null or position(p_auth_user_id::text || '/' in p_request->>'paymentProofPath') <> 1 or position('..' in p_request->>'paymentProofPath') > 0) then raise exception 'Invalid payment-proof path.' using errcode = '42501'; end if;
+  if v_order_type = 'Delivery' and (coalesce(trim(p_request->>'referenceNumber'), '') <> '' or p_request->>'paymentProofPath' is not null) then
+    raise exception 'Delivery GCash details can be submitted after the delivery fee is confirmed.' using errcode = '22023';
+  end if;
+  if v_payment_method = 'GCash' and v_order_type <> 'Delivery' and not (p_request ? 'paymentProofPath') then raise exception 'GCash proof is required.' using errcode = '22023'; end if;
+  if v_payment_method = 'GCash' and v_order_type <> 'Delivery' and (p_request->>'paymentProofPath' is null or position(p_auth_user_id::text || '/' in p_request->>'paymentProofPath') <> 1 or position('..' in p_request->>'paymentProofPath') > 0) then raise exception 'Invalid payment-proof path.' using errcode = '42501'; end if;
+  if v_payment_method = 'GCash' and v_order_type <> 'Delivery' and not exists (
+    select 1
+      from storage.objects so
+     where so.bucket_id = 'payment-proofs'
+       and so.name = p_request->>'paymentProofPath'
+       and so.owner_id = p_auth_user_id::text
+  ) then
+    raise exception 'The payment proof could not be verified.' using errcode = '42501';
+  end if;
 
   select coalesce(jsonb_agg(jsonb_build_object(
     'menuItemId', value->>'menuItemId',
@@ -119,6 +135,7 @@ begin
     'orderType', v_order_type,
     'paymentMethod', v_payment_method,
     'referenceNumber', case when v_payment_method = 'GCash' then coalesce(p_request->>'referenceNumber', '') else '' end,
+    'paymentProofPath', case when v_payment_method = 'GCash' then p_request->>'paymentProofPath' else '' end,
     'items', v_normalized_items,
     'deliveryAddress', case when v_order_type = 'Delivery' then jsonb_build_object(
       'houseNumber', p_request->'deliveryAddress'->>'houseNumber',
@@ -149,13 +166,13 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('motopots-order-no-' || v_order_day::text, 0));
   select coalesce(max((substring(o.order_no from 5))::bigint), 0) + 1 into v_item_quantity
   from public.orders o
-  where o.order_day = v_order_day and left(o.order_no, 4) = to_char(v_order_day, 'MMDD') and o.order_no ~ '^[0-9]+$';
+  where o.order_day = v_order_day and left(o.order_no, 4) = to_char(v_order_day, 'MMDD') and substring(o.order_no from 5) ~ '^[0-9]+$';
   v_order_no := to_char(v_order_day, 'MMDD') || case
     when v_item_quantity < 100 then lpad(v_item_quantity::text, 2, '0')
     else v_item_quantity::text
   end;
 
-  v_payment_status := case when v_payment_method = 'GCash' then 'Pending Verification' else 'Unpaid' end;
+  v_payment_status := case when v_payment_method = 'GCash' and v_order_type <> 'Delivery' then 'Pending Verification' else 'Unpaid' end;
   insert into public.orders (order_no, order_day, client_submission_id, client_submission_hash, customer_id, employee_id, order_type, order_source, order_status, subtotal, discount_amount, delivery_fee, total_amount, delivery_fee_confirmed)
   values (v_order_no, v_order_day, v_submission_id, v_request_hash, v_customer_id, null, v_order_type, 'Customer', 'Pending', 0, 0, v_delivery_fee, 0, false)
   returning order_id into v_order_id;
@@ -202,7 +219,14 @@ begin
 
   update public.orders set subtotal = v_subtotal, total_amount = v_subtotal where order_id = v_order_id;
   insert into public.payment (order_id, payment_method, amount, payment_status, reference_no, proof_path)
-  values (v_order_id, v_payment_method, v_subtotal, v_payment_status, nullif(p_request->>'referenceNumber', ''), nullif(p_request->>'paymentProofPath', ''));
+  values (
+    v_order_id,
+    v_payment_method,
+    v_subtotal,
+    v_payment_status,
+    case when v_order_type = 'Delivery' then null else nullif(p_request->>'referenceNumber', '') end,
+    case when v_order_type = 'Delivery' then null else nullif(p_request->>'paymentProofPath', '') end
+  );
   if v_order_type = 'Delivery' then
     v_address := concat_ws(', ', p_request->'deliveryAddress'->>'houseNumber', p_request->'deliveryAddress'->>'street', p_request->'deliveryAddress'->>'subdivision', p_request->'deliveryAddress'->>'barangay', p_request->'deliveryAddress'->>'city', p_request->'deliveryAddress'->>'province', p_request->'deliveryAddress'->>'region', p_request->'deliveryAddress'->>'postalCode');
     insert into public.delivery (order_id, address, recipient_name, recipient_contact, delivery_fee, delivery_status)
@@ -223,6 +247,180 @@ $$;
 
 revoke all on function public.submit_customer_order(uuid, jsonb) from public, anon, authenticated;
 grant execute on function public.submit_customer_order(uuid, jsonb) to service_role;
+
+create or replace function public.submit_customer_gcash_payment(
+  p_auth_user_id uuid,
+  p_order_id uuid,
+  p_request jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_customer_id uuid;
+  v_order public.orders%rowtype;
+  v_existing_payment public.payment%rowtype;
+  v_placeholder public.payment%rowtype;
+  v_submission_id uuid;
+  v_request_hash text;
+  v_reference_no text;
+  v_proof_path text;
+  v_placeholder_count integer;
+  v_updated_rows integer;
+begin
+  if p_auth_user_id is null or p_order_id is null then
+    raise exception 'Authentication and order are required.' using errcode = '42501';
+  end if;
+  if coalesce(p_request->>'idempotencyKey', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
+    raise exception 'A valid payment-attempt key is required.' using errcode = '22023';
+  end if;
+  if coalesce(p_request->>'referenceNumber', '') !~ '^[A-Za-z0-9-]{6,40}$' then
+    raise exception 'Invalid GCash reference number.' using errcode = '22023';
+  end if;
+
+  v_reference_no := p_request->>'referenceNumber';
+  v_proof_path := p_request->>'paymentProofPath';
+  if v_proof_path is null
+     or position(p_auth_user_id::text || '/' in v_proof_path) <> 1
+     or position('..' in v_proof_path) > 0 then
+    raise exception 'Invalid payment-proof path.' using errcode = '42501';
+  end if;
+  v_submission_id := (p_request->>'idempotencyKey')::uuid;
+  v_request_hash := md5(jsonb_build_object(
+    'orderId', p_order_id,
+    'paymentMethod', 'GCash',
+    'referenceNumber', v_reference_no,
+    'paymentProofPath', v_proof_path
+  )::text);
+
+  select c.customer_id into v_customer_id
+    from public.customer c
+   where c.auth_user_id = p_auth_user_id;
+  if v_customer_id is null then
+    raise exception 'Customer profile could not be verified.' using errcode = '42501';
+  end if;
+
+  select o.* into v_order
+    from public.orders o
+   where o.order_id = p_order_id
+     and o.customer_id = v_customer_id
+   for update;
+  if not found then
+    raise exception 'The order could not be found.' using errcode = 'P0002';
+  end if;
+
+  select p.* into v_existing_payment
+    from public.payment p
+   where p.order_id = p_order_id
+     and p.client_submission_id = v_submission_id;
+  if found then
+    if v_existing_payment.client_submission_hash is distinct from v_request_hash then
+      raise exception 'This payment-attempt key is already associated with a different payment request.' using errcode = '23505';
+    end if;
+    return jsonb_build_object(
+      'orderId', v_order.order_id,
+      'orderNo', v_order.order_no,
+      'orderStatus', v_order.order_status,
+      'paymentId', v_existing_payment.payment_id,
+      'paymentStatus', v_existing_payment.payment_status,
+      'paymentReference', v_existing_payment.reference_no,
+      'paymentProofPath', v_existing_payment.proof_path,
+      'subtotal', v_order.subtotal,
+      'deliveryFee', v_order.delivery_fee,
+      'total', v_order.total_amount,
+      'duplicate', true
+    );
+  end if;
+
+  if v_order.order_type <> 'Delivery' then
+    raise exception 'This payment action is only available for Delivery orders.' using errcode = '55000';
+  end if;
+  if v_order.order_status in ('Completed', 'Cancelled', 'Cancellation Requested') then
+    raise exception 'This order cannot accept another payment attempt.' using errcode = '55000';
+  end if;
+  if v_order.order_type = 'Delivery' and v_order.delivery_fee_confirmed is not true then
+    raise exception 'The delivery fee must be confirmed before submitting GCash payment.' using errcode = '55000';
+  end if;
+
+  if not exists (
+    select 1
+      from storage.objects so
+     where so.bucket_id = 'payment-proofs'
+       and so.name = v_proof_path
+       and so.owner_id = p_auth_user_id::text
+  ) then
+    raise exception 'The payment proof could not be verified.' using errcode = '42501';
+  end if;
+
+  if exists (
+    select 1 from public.payment p
+     where p.order_id = p_order_id
+       and p.payment_status = 'Paid'
+  ) then
+    raise exception 'This order has already been paid.' using errcode = '55000';
+  end if;
+
+  select count(*) into v_placeholder_count
+    from public.payment p
+   where p.order_id = p_order_id
+     and p.payment_status = 'Unpaid'
+     and p.reference_no is null
+     and p.proof_path is null
+     and p.client_submission_id is null;
+  if v_placeholder_count <> 1 then
+    raise exception 'The initial payment placeholder is not eligible for GCash submission.' using errcode = '55000';
+  end if;
+
+  select p.* into v_placeholder
+    from public.payment p
+   where p.order_id = p_order_id
+     and p.payment_status = 'Unpaid'
+     and p.reference_no is null
+     and p.proof_path is null
+     and p.client_submission_id is null
+   order by p.created_at asc nulls last, p.payment_id asc
+   limit 1
+   for update;
+
+  update public.payment
+     set payment_method = 'GCash',
+         amount = v_order.total_amount,
+         payment_status = 'Pending Verification',
+         reference_no = v_reference_no,
+         proof_path = v_proof_path,
+         client_submission_id = v_submission_id,
+         client_submission_hash = v_request_hash
+   where payment_id = v_placeholder.payment_id
+     and payment_status = 'Unpaid'
+     and reference_no is null
+     and proof_path is null
+     and client_submission_id is null;
+
+  get diagnostics v_updated_rows = row_count;
+  if v_updated_rows <> 1 then
+    raise exception 'The initial payment placeholder could not be updated.' using errcode = '55000';
+  end if;
+
+  return jsonb_build_object(
+    'orderId', v_order.order_id,
+    'orderNo', v_order.order_no,
+    'orderStatus', v_order.order_status,
+    'paymentId', v_placeholder.payment_id,
+    'paymentStatus', 'Pending Verification',
+    'paymentReference', v_reference_no,
+    'paymentProofPath', v_proof_path,
+    'subtotal', v_order.subtotal,
+    'deliveryFee', v_order.delivery_fee,
+    'total', v_order.total_amount,
+    'duplicate', false
+  );
+end;
+$$;
+
+revoke all on function public.submit_customer_gcash_payment(uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.submit_customer_gcash_payment(uuid, uuid, jsonb) to service_role;
 
 create or replace function public.retry_customer_gcash_payment(
   p_auth_user_id uuid,
@@ -263,7 +461,8 @@ begin
   v_request_hash := md5(jsonb_build_object(
     'orderId', p_order_id,
     'paymentMethod', 'GCash',
-    'referenceNumber', v_reference_no
+    'referenceNumber', v_reference_no,
+    'paymentProofPath', v_proof_path
   )::text);
 
   select c.customer_id into v_customer_id
@@ -280,9 +479,6 @@ begin
    for update;
   if not found then
     raise exception 'The order could not be found.' using errcode = 'P0002';
-  end if;
-  if v_order.order_status in ('Completed', 'Cancelled', 'Cancellation Requested') then
-    raise exception 'This order cannot accept another payment attempt.' using errcode = '55000';
   end if;
 
   select p.* into v_existing_payment
@@ -306,6 +502,23 @@ begin
       'total', v_order.total_amount,
       'duplicate', true
     );
+  end if;
+
+  if v_order.order_status in ('Completed', 'Cancelled', 'Cancellation Requested') then
+    raise exception 'This order cannot accept another payment attempt.' using errcode = '55000';
+  end if;
+  if v_order.order_type = 'Delivery' and v_order.delivery_fee_confirmed is not true then
+    raise exception 'The delivery fee must be confirmed before retrying GCash payment.' using errcode = '55000';
+  end if;
+
+  if not exists (
+    select 1
+      from storage.objects so
+     where so.bucket_id = 'payment-proofs'
+       and so.name = v_proof_path
+       and so.owner_id = p_auth_user_id::text
+  ) then
+    raise exception 'The payment proof could not be verified.' using errcode = '42501';
   end if;
 
   if exists (
@@ -391,6 +604,7 @@ declare
   v_payment_id uuid;
   v_has_paid_payment boolean;
   v_total numeric;
+  v_placeholder_count integer;
 begin
   if p_auth_user_id is null then raise exception 'Authentication is required.' using errcode = '42501'; end if;
   if p_order_id is null or p_delivery_fee is null or p_delivery_fee < 0 then raise exception 'A valid nonnegative delivery fee is required.' using errcode = '22023'; end if;
@@ -411,6 +625,13 @@ begin
   if not found then raise exception 'The order could not be found.' using errcode = 'P0002'; end if;
   if v_order_type <> 'Delivery' then raise exception 'Delivery fees apply only to Delivery orders.' using errcode = '22023'; end if;
   if v_order_status in ('Completed', 'Cancelled') then raise exception 'The delivery fee cannot be changed for a closed order.' using errcode = '55000'; end if;
+  if exists (
+    select 1 from public.orders o
+     where o.order_id = p_order_id
+       and o.delivery_fee_confirmed is true
+  ) then
+    raise exception 'The delivery fee has already been confirmed.' using errcode = '55000';
+  end if;
   select exists (
     select 1
       from public.payment p
@@ -419,11 +640,36 @@ begin
   ) into v_has_paid_payment;
   if v_has_paid_payment then raise exception 'The delivery fee cannot be changed after payment is marked Paid.' using errcode = '55000'; end if;
 
+  if exists (
+    select 1
+      from public.payment p
+     where p.order_id = p_order_id
+       and p.payment_method = 'GCash'
+       and p.payment_status = 'Pending Verification'
+  ) then
+    raise exception 'The delivery fee cannot be changed while a GCash payment attempt is active.' using errcode = '55000';
+  end if;
+
+  select count(*)
+    into v_placeholder_count
+    from public.payment p
+   where p.order_id = p_order_id
+     and p.payment_status = 'Unpaid'
+     and p.reference_no is null
+     and p.proof_path is null
+     and p.client_submission_id is null;
+  if v_placeholder_count <> 1 then
+    raise exception 'The initial payment placeholder is not eligible for delivery-fee confirmation.' using errcode = '55000';
+  end if;
+
   select p.payment_id, p.payment_status
     into v_payment_id, v_payment_status
     from public.payment p
    where p.order_id = p_order_id
-     and p.payment_status in ('Unpaid', 'Pending Verification')
+     and p.payment_status = 'Unpaid'
+     and p.reference_no is null
+     and p.proof_path is null
+     and p.client_submission_id is null
    order by p.created_at desc nulls last, p.payment_id desc
    limit 1;
 
