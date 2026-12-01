@@ -153,6 +153,19 @@ export async function saveCatalogProduct(product, { imageFile = null } = {}) {
   const itemId = product.itemId == null ? null : requireUuid(product.itemId, "Menu item ID");
   const groups = buildOptionGroups(product);
   const originalVariants = product.originalVariants || (itemId ? product.variants || [] : []);
+  console.log("Catalog variant ID diagnostic:", {
+    itemId,
+    variants: product.variants?.map((variant) => ({
+      id: variant.id,
+      label: variant.label,
+      name: variant.name,
+    })),
+    originalVariants: originalVariants?.map((variant) => ({
+      id: variant.id,
+      label: variant.label,
+      name: variant.name,
+    })),
+  });
   validateProduct({ ...product, itemId, originalVariants }, groups);
   const originalGroups = product.originalOptionGroups || product.optionGroups || [];
   const variantIdsToArchive = originalVariants
