@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import CustomerNavbar from "../customer/customernavbar";
 import { Skeleton } from "../common/Skeleton";
 import { formatMoney } from "../../data/menuData";
+import { getOrderHistoryDeliveryAddress } from "../../data/orderHistoryAddress";
 import {
   ORDERS_UPDATED_EVENT,
   formatOrderId,
@@ -559,7 +560,11 @@ function MyOrder({ modal = false, onClose, orders: providedOrders, onOrdersChang
                     <span className={`rounded-full px-3 py-1 ${paymentStyles[order.paymentStatus] || paymentStyles.Unpaid}`}>Payment: {order.paymentStatus || "Unpaid"}</span>
                     {order.paymentMethod && <span className="rounded-full bg-[#22222B] px-3 py-1 text-[#A1A1AA]">{order.paymentMethod}</span>}
                   </div>
-                   {order.orderType === "Delivery" && order.deliveryAddress && <div className="mt-4 rounded-xl border border-[#E63946]/25 bg-[#E63946]/5 p-3 text-sm"><p className="font-extrabold text-[#F5F5F5]">Delivery address · {order.deliveryAddress.label}</p><p className="mt-1 text-[#A1A1AA]">{[order.deliveryAddress.houseNumber, order.deliveryAddress.street, order.deliveryAddress.subdivision, order.deliveryAddress.barangay, order.deliveryAddress.city, order.deliveryAddress.province, order.deliveryAddress.region, order.deliveryAddress.postalCode].filter(Boolean).join(", ")}</p>{order.deliveryAddress.landmark && <p className="mt-1 text-[#A1A1AA]">Landmark: {order.deliveryAddress.landmark}</p>}{order.deliveryFeeConfirmed === true ? <p className="mt-2 font-bold text-emerald-300">Delivery fee confirmed: {money(order.deliveryFee || 0)}</p> : <p className="mt-2 font-bold text-yellow-200">Delivery fee pending staff confirmation.</p>}</div>}
+                  {order.orderType === "Delivery" && order.deliveryAddress && (() => {
+                    const deliveryAddress = getOrderHistoryDeliveryAddress(order.deliveryAddress);
+                    const addressText = [deliveryAddress.houseNumber, deliveryAddress.street, deliveryAddress.subdivision, deliveryAddress.barangay, deliveryAddress.city, deliveryAddress.province, deliveryAddress.region, deliveryAddress.postalCode].filter(Boolean).join(", ") || deliveryAddress.formatted || "";
+                    return <div className="mt-4 rounded-xl border border-[#E63946]/25 bg-[#E63946]/5 p-3 text-sm"><p className="font-extrabold text-[#F5F5F5]">Delivery address · {deliveryAddress.label || "Delivery"}</p><p className="mt-1 text-[#A1A1AA]">{addressText}</p>{deliveryAddress.landmark && <p className="mt-1 text-[#A1A1AA]">Landmark: {deliveryAddress.landmark}</p>}{order.deliveryFeeConfirmed === true ? <p className="mt-2 font-bold text-emerald-300">Delivery fee confirmed: {money(order.deliveryFee || 0)}</p> : <p className="mt-2 font-bold text-yellow-200">Delivery fee pending staff confirmation.</p>}</div>;
+                  })()}
                   {order.orderType === "Delivery" && order.orderId && (
                     <DeliveryProgress
                       order={order}

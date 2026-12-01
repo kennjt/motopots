@@ -153,16 +153,14 @@ export default function AdminLayout() {
           onClick={() => setMobileNavOpen(false)}
           className="mb-8 inline-flex flex-col leading-none no-underline"
         >
-          <span className="font-display text-[1.4rem] tracking-[1px] text-[#E63946] [text-shadow:2px_2px_0_#000000]">
-            MOTOPOT&apos;S
-          </span>
-          <span className="mt-1 self-start bg-[#22222B] px-2 py-0.5 font-display text-[0.65rem] italic text-[#F5F5F5]">
-            FOOD HOUSE
-          </span>
+          <span className="hero-brand italic font-sans text-[1.15rem] font-extrabold sm:text-[1.4rem]">
+              Motopot's
+            </span>
+            <span className="italic hero-accent text-[0.15rem] font-sans font-extrabold text-[#E63946] sm:text-[0.60rem]">
+              Food House
+            </span>
         </Link>
-        <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[#777781]">
-          Main Navigation
-        </p>
+        
         <nav aria-label="Admin navigation" className="space-y-1">
           {navigation
             .filter(({ roles }) => roles.includes(role))

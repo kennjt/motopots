@@ -1103,12 +1103,14 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
           to="/customer"
           className="mr-1 inline-flex min-w-0 shrink flex-col leading-none no-underline sm:mr-6"
         >
-          <span className="font-display text-[1.15rem] tracking-[1px] text-[#E63946] [text-shadow:2px_2px_0_#000000] sm:text-[1.4rem]">
-            MOTOPOT&apos;S
-          </span>
-          <span className="mt-1 mb-5 self-start bg-[#22222B] px-2 py-0.5 font-display text-[0.65rem] italic text-[#F5F5F5]">
-            FOOD HOUSE
-          </span>
+          <h1 className="hero-heading mb-1 italic">
+                      <span className="hero-brand block text-[clamp(42px,10vw,80px)] text-[#F5F5F5]">
+                        Motopot&apos;s
+                      </span>
+                      <span className="mt-0 block text-[clamp(24px,4.5vw,28px)] text-[#F5F5F5]">
+                        <span className="hero-accent">Food House</span>
+                      </span>
+          </h1>
         </Link>
 
           <nav aria-label="Admin navigation" className="space-y-1">
@@ -1860,7 +1862,14 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
           </section>
 
           {!embedded && <footer className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#686872]">
-            <span>Motopot&apos;s Food House · Admin dashboard</span>
+            <h1 className="hero-heading mb-1 italic">
+                      <span className="hero-brand block text-[clamp(42px,10vw,80px)] text-[#F5F5F5]">
+                        Motopot&apos;s
+                      </span>
+                      <span className="mt-0 block text-[clamp(24px,4.5vw,28px)] text-[#F5F5F5]">
+                        <span className="hero-accent">Food House</span>
+                      </span>
+            </h1>
             <Link
               to="/staff"
               className="font-bold text-[#85858F] no-underline hover:text-white"

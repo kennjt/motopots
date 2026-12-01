@@ -39,6 +39,7 @@ export function createAddressId() {
 export const emptyAddress = {
   regionCode: "",
   region: "",
+  isPsgcVerified: false,
   provinceCode: "",
   province: "",
   isIndependent: false,
@@ -55,11 +56,14 @@ export const emptyAddress = {
   isDefault: false,
 };
 
-function normalizeAddress(address) {
+export function normalizeAddress(address) {
   const location = { ...(address || {}) };
   delete location.fullName;
   delete location.phone;
-  return { ...emptyAddress, ...location };
+  return {
+    ...emptyAddress,
+    ...location,
+  };
 }
 
 function ensureSingleDefault(addresses) {

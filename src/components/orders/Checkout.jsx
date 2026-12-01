@@ -9,10 +9,12 @@ import {
   saveSavedAddresses,
 } from "../../data/addressStorage";
 import {
-  SIPOCOT_BARANGAYS,
-  SIPOCOT_LOCATION,
-} from "../../data/sipocotLocation";
-import { loadPsgcArea, PSGC_SOURCE_URL } from "../../data/psgc";
+  DELIVERY_MUNICIPALITIES,
+  DELIVERY_PROVINCE,
+  DELIVERY_REGION,
+  getMunicipality,
+  isSupportedDeliveryAddress,
+} from "../../data/deliveryLocations";
 import gcashlogo from "../../assets/GCash_logo.svg";
 import { ImageWithSkeleton } from "../common/Skeleton";
 import {
@@ -25,9 +27,9 @@ import { hasReusableOrderSubmissionProof } from "../../data/orderSubmissionServi
 
 const emptyCustomer = { name: "", phone: "", email: "" };
 const PAYMENT_PROOF_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-const isSipocotAddress = (address) =>
-  String(address?.province || "").trim().toLowerCase() === "camarines sur" &&
-  String(address?.city || "").trim().toLowerCase() === "sipocot";
+const isDeliveryAddress = isSupportedDeliveryAddress;
+const psgcLoading = null;
+const psgcError = "";
 const inputClass =
   "w-full rounded-xl border border-white/10 bg-[#22222B] px-4 py-3 text-[#F5F5F5] outline-none transition placeholder:text-[#A1A1AA] focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20";
 const readCustomer = () => {
@@ -61,20 +63,17 @@ function Checkout({
   const [proof, setProof] = useState(null);
   const [error, setError] = useState("");
   const [addresses, setAddresses] = useState(() =>
-    readSavedAddresses().filter(isSipocotAddress),
+    readSavedAddresses().filter(isDeliveryAddress),
   );
   const [selectedAddressId, setSelectedAddressId] = useState(
     () =>
       readSavedAddresses()
-        .filter(isSipocotAddress)
+        .filter(isDeliveryAddress)
         .find((address) => address.isDefault)?.id || null,
   );
   const [addressManagerOpen, setAddressManagerOpen] = useState(false);
   const [addressDraft, setAddressDraft] = useState(emptyAddress);
   const [addressError, setAddressError] = useState("");
-  const [psgcArea, setPsgcArea] = useState(null);
-  const [psgcLoading, setPsgcLoading] = useState(false);
-  const [psgcError, setPsgcError] = useState("");
 
   const activeAddressId = addresses.some(
     (address) => address.id === selectedAddressId,
@@ -85,45 +84,14 @@ function Checkout({
       null;
   const selectedAddress =
     addresses.find((address) => address.id === activeAddressId) || null;
-  const barangayOptions = SIPOCOT_BARANGAYS;
-
   useEffect(() => {
     const syncAddresses = () =>
-      setAddresses(readSavedAddresses().filter(isSipocotAddress));
+      setAddresses(readSavedAddresses().filter(isDeliveryAddress));
     window.addEventListener(ADDRESSES_UPDATED_EVENT, syncAddresses);
     window.addEventListener("storage", syncAddresses);
     return () => {
       window.removeEventListener(ADDRESSES_UPDATED_EVENT, syncAddresses);
       window.removeEventListener("storage", syncAddresses);
-    };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    loadPsgcArea(SIPOCOT_LOCATION.provinceCode)
-      .then((area) => {
-        if (!active) return;
-        setPsgcArea(area);
-        const sipocot = (area?.cities || []).find(
-          (city) => String(city.name).trim().toLowerCase() === "sipocot",
-        );
-        if (sipocot) {
-          setAddressDraft((current) => ({
-            ...current,
-            ...SIPOCOT_LOCATION,
-            cityCode: sipocot.code,
-            city: sipocot.name,
-          }));
-        }
-      })
-      .catch(() => {
-        if (active)
-          setPsgcError(
-            "Unable to load Sipocot location data. Check your connection and try again.",
-          );
-      });
-    return () => {
-      active = false;
     };
   }, []);
 
@@ -142,71 +110,50 @@ function Checkout({
     setAddressError("");
     setAddressDraft({
       ...emptyAddress,
-      ...SIPOCOT_LOCATION,
+      regionCode: DELIVERY_REGION.code,
+      region: DELIVERY_REGION.name,
+      provinceCode: DELIVERY_PROVINCE.code,
+      province: DELIVERY_PROVINCE.name,
       isDefault: addresses.length === 0,
     });
-    const sipocot = (psgcArea?.cities || []).find(
-      (city) => String(city.name).trim().toLowerCase() === "sipocot",
-    );
-    if (sipocot) {
-      setAddressDraft((current) => ({
-        ...current,
-        cityCode: sipocot.code,
-        city: sipocot.name,
-      }));
-    }
   };
   const startEditAddress = (address) => {
     setAddressError("");
     setAddressDraft({
       ...emptyAddress,
       ...address,
-      ...SIPOCOT_LOCATION,
-      city: "Sipocot",
-      barangayCode: SIPOCOT_BARANGAYS.includes(address.barangay)
-        ? address.barangay
-        : "",
+      regionCode: DELIVERY_REGION.code,
+      region: DELIVERY_REGION.name,
+      provinceCode: DELIVERY_PROVINCE.code,
+      province: DELIVERY_PROVINCE.name,
     });
-    if (!isSipocotAddress(address)) {
-      setAddressError(
-        "This address is outside Sipocot. Update it to a Sipocot delivery address.",
-      );
-    }
-    if (address.provinceCode || address.cityCode) {
-      setPsgcLoading(true);
-      loadPsgcArea(SIPOCOT_LOCATION.provinceCode)
-        .then((area) => {
-          setPsgcArea(area);
-          const sipocot = (area?.cities || []).find(
-            (city) => String(city.name).trim().toLowerCase() === "sipocot",
-          );
-          if (sipocot) {
-            setAddressDraft((current) => ({
-              ...current,
-              cityCode: sipocot.code,
-              city: sipocot.name,
-            }));
-          }
-        })
-        .catch(() => setPsgcError("Unable to load the saved location data."))
-        .finally(() => setPsgcLoading(false));
-    }
   };
   const updateAddressDraft = (event) => {
     const { name, value, checked, type } = event.target;
     setAddressDraft((current) => ({
       ...current,
       [name]: type === "checkbox" ? checked : value,
+      ...(name === "cityCode"
+        ? {
+            city: getMunicipality(value)?.name || "",
+            barangayCode: "",
+            barangay: "",
+          }
+        : {}),
+      regionCode: DELIVERY_REGION.code,
+      region: DELIVERY_REGION.name,
+      provinceCode: DELIVERY_PROVINCE.code,
+      province: DELIVERY_PROVINCE.name,
     }));
   };
   const selectBarangay = (event) => {
-    const selected = SIPOCOT_BARANGAYS.find(
-      (barangay) => barangay === event.target.value,
+    const selected = getMunicipality(addressDraft.cityCode)?.barangays.find(
+      (barangay) => barangay.code === event.target.value,
     );
     setAddressDraft((current) => ({
       ...current,
-      barangayCode: selected || "",
-      barangay: selected || "",
+      barangayCode: selected?.code || "",
+      barangay: selected?.name || "",
     }));
   };
   const saveAddress = () => {
@@ -216,7 +163,6 @@ function Checkout({
       "barangay",
       "street",
       "houseNumber",
-      "postalCode",
     ];
     if (required.some((field) => !String(addressDraft[field] || "").trim())) {
       setAddressError("Complete all required address fields before saving.");
@@ -227,26 +173,14 @@ function Checkout({
       return;
     }
     if (
-      addressDraft.region !== SIPOCOT_LOCATION.region ||
-      addressDraft.province !== SIPOCOT_LOCATION.province ||
-      addressDraft.city !== "Sipocot"
+      !isDeliveryAddress(addressDraft)
     ) {
       setAddressError(
-        "Delivery locations are limited to Sipocot, Camarines Sur.",
+        "Select a valid municipality and barangay in Camarines Sur.",
       );
       showWarning(
         "Location not available",
-        "Delivery is only available in Sipocot, Camarines Sur.",
-      );
-      return;
-    }
-    if (!addressDraft.province && !addressDraft.isIndependent) {
-      setAddressError(
-        "Select a province or independent city from the location list.",
-      );
-      showWarning(
-        "Select a location",
-        "Choose a province or independent city from the searchable list.",
+        "Delivery is available only in Sipocot, Lupi, or Libmanan, Camarines Sur.",
       );
       return;
     }
@@ -256,6 +190,7 @@ function Checkout({
     const wasEditing = Boolean(addressDraft.id);
     const address = {
       ...location,
+      isPsgcVerified: true,
       id: addressDraft.id || createAddressId(),
       updatedAt: new Date().toISOString(),
     };
@@ -391,7 +326,7 @@ function Checkout({
     if (
       orderType === "Delivery" &&
       selectedAddress &&
-      !isSipocotAddress(selectedAddress)
+      !isDeliveryAddress(selectedAddress)
     ) {
       setError("Delivery locations are limited to Sipocot, Camarines Sur.");
       showWarning(
@@ -940,7 +875,7 @@ function Checkout({
                     <label className="text-sm font-bold text-[#F5F5F5]">
                       Region
                       <input
-                        value="Region V (Bicol)"
+                        value={DELIVERY_REGION.displayName}
                         readOnly
                         className={`mt-1.5 ${inputClass}`}
                       />
@@ -955,11 +890,20 @@ function Checkout({
                     </label>
                     <label className="text-sm font-bold text-[#F5F5F5]">
                       City/Municipality
-                      <input
-                        value="Sipocot"
-                        readOnly
+                      <select
+                        name="cityCode"
+                        value={addressDraft.cityCode}
+                        onChange={updateAddressDraft}
+                        required
                         className={`mt-1.5 ${inputClass}`}
-                      />
+                      >
+                        <option value="">Select municipality</option>
+                        {DELIVERY_MUNICIPALITIES.map((municipality) => (
+                          <option key={municipality.code} value={municipality.code}>
+                            {municipality.name}
+                          </option>
+                        ))}
+                      </select>
                     </label>
                     <label className="text-sm font-bold text-[#F5F5F5]">
                       Barangay
@@ -970,9 +914,9 @@ function Checkout({
                         className={`mt-1.5 ${inputClass} disabled:cursor-not-allowed disabled:opacity-50`}
                       >
                         <option value="">Select barangay</option>
-                        {barangayOptions.map((barangay) => (
-                          <option key={barangay} value={barangay}>
-                            {barangay}
+                        {(getMunicipality(addressDraft.cityCode)?.barangays || []).map((barangay) => (
+                          <option key={barangay.code} value={barangay.code}>
+                            {barangay.name}
                           </option>
                         ))}
                       </select>
@@ -982,7 +926,6 @@ function Checkout({
                       ["houseNumber", "House/Building Number", true],
                       ["subdivision", "Subdivision/Village", false],
                       ["landmark", "Landmark", false],
-                      ["postalCode", "Postal Code", true],
                     ].map(([name, label, required]) => (
                       <label
                         key={name}
@@ -1009,6 +952,7 @@ function Checkout({
                         name="label"
                         value={addressDraft.label}
                         onChange={updateAddressDraft}
+                        required
                         className={`mt-1.5 ${inputClass}`}
                       >
                         <option>Home</option>
@@ -1039,7 +983,7 @@ function Checkout({
                     >
                       {psgcError}{" "}
                       <a
-                        href={PSGC_SOURCE_URL}
+                        href="#"
                         target="_blank"
                         rel="noreferrer"
                         className="underline"
