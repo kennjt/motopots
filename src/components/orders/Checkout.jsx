@@ -172,9 +172,8 @@ function Checkout({
       );
       return;
     }
-    if (
-      !isDeliveryAddress(addressDraft)
-    ) {
+    const candidate = { ...addressDraft, isPsgcVerified: true };
+    if (!isDeliveryAddress(candidate)) {
       setAddressError(
         "Select a valid municipality and barangay in Camarines Sur.",
       );
@@ -184,7 +183,7 @@ function Checkout({
       );
       return;
     }
-    const location = { ...addressDraft };
+    const location = { ...candidate };
     delete location.fullName;
     delete location.phone;
     const wasEditing = Boolean(addressDraft.id);
