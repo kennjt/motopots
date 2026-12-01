@@ -693,6 +693,7 @@ function CustomerDashboard() {
         deliveryAddress: paymentData.deliveryAddress
           ? {
               ...paymentData.deliveryAddress,
+              city: String(paymentData.deliveryAddress.city || "").toLowerCase(),
               recipientName: paymentData.customer?.name || "",
               recipientContact: paymentData.customer?.phone || "",
             }
