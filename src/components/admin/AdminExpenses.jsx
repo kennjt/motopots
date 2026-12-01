@@ -21,7 +21,12 @@ const categories = [
   "Marketing",
   "Other",
 ];
-const receiptTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+const receiptTypes = [
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+];
 const maxReceiptSize = 5 * 1024 * 1024;
 const inputClass =
   "mt-1 block w-full rounded-lg border border-white/10 bg-[#22222B] px-3 py-2.5 text-sm text-[#F5F5F5] outline-none focus:border-[#E63946]/60";
@@ -41,8 +46,10 @@ function localDateValue(date = new Date()) {
 }
 
 function createId() {
-  return globalThis.crypto?.randomUUID?.()
-    || `expense-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  return (
+    globalThis.crypto?.randomUUID?.() ||
+    `expense-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  );
 }
 
 function readReceiptFile(file) {
@@ -107,7 +114,9 @@ export default function AdminExpenses() {
       try {
         const saved = await readExpenses();
         if (active) {
-          setExpenses(saved.sort((left, right) => right.date.localeCompare(left.date)));
+          setExpenses(
+            saved.sort((left, right) => right.date.localeCompare(left.date)),
+          );
           setLoadError("");
         }
       } catch (error) {
@@ -130,7 +139,9 @@ export default function AdminExpenses() {
       } catch (error) {
         if (active) {
           setEmployeeLoadError(
-            error instanceof Error ? error.message : "Unable to load employees.",
+            error instanceof Error
+              ? error.message
+              : "Unable to load employees.",
           );
         }
       }
@@ -155,11 +166,17 @@ export default function AdminExpenses() {
   };
 
   const openEditExpense = (expense) => {
-    const hasEmployee = employees.some((employee) => employee.id === expense.employeeId);
+    const hasEmployee = employees.some(
+      (employee) => employee.id === expense.employeeId,
+    );
     setEditingExpense(expense);
     setDraft({
-      category: categories.includes(expense.category) ? expense.category : "Other",
-      customCategory: categories.includes(expense.category) ? "" : expense.category,
+      category: categories.includes(expense.category)
+        ? expense.category
+        : "Other",
+      customCategory: categories.includes(expense.category)
+        ? ""
+        : expense.category,
       amount: String(expense.amount),
       description: expense.description,
       date: expense.date,
@@ -178,9 +195,7 @@ export default function AdminExpenses() {
     const category = (
       draft.category === "Other" ? draft.customCategory : draft.category
     ).trim();
-    const employee = employees.find(
-      (item) => item.id === draft.employeeId,
-    );
+    const employee = employees.find((item) => item.id === draft.employeeId);
     const employeeName = employee?.name || draft.employeeName.trim();
     if (!category) {
       setFormError("Choose or enter an expense category.");
@@ -226,15 +241,19 @@ export default function AdminExpenses() {
         updatedAt: now,
       };
       await saveExpense(nextExpense);
-      setExpenses((current) => [
-        nextExpense,
-        ...current.filter((item) => item.id !== nextExpense.id),
-      ].sort((left, right) => right.date.localeCompare(left.date)));
+      setExpenses((current) =>
+        [
+          nextExpense,
+          ...current.filter((item) => item.id !== nextExpense.id),
+        ].sort((left, right) => right.date.localeCompare(left.date)),
+      );
       setEditorOpen(false);
       showSuccess(editingExpense ? "Expense updated" : "Expense recorded");
     } catch (error) {
       setFormError(
-        error instanceof Error ? error.message : "The expense could not be saved.",
+        error instanceof Error
+          ? error.message
+          : "The expense could not be saved.",
       );
     } finally {
       setSaving(false);
@@ -251,12 +270,16 @@ export default function AdminExpenses() {
     if (!result.isConfirmed) return;
     try {
       await deleteExpense(expense.id);
-      setExpenses((current) => current.filter((item) => item.id !== expense.id));
+      setExpenses((current) =>
+        current.filter((item) => item.id !== expense.id),
+      );
       showSuccess("Expense deleted");
       setSaveError("");
     } catch (error) {
       setSaveError(
-        error instanceof Error ? error.message : "The expense could not be deleted.",
+        error instanceof Error
+          ? error.message
+          : "The expense could not be deleted.",
       );
     }
   };
@@ -268,19 +291,27 @@ export default function AdminExpenses() {
 
   return (
     <section className="admin-page-shell admin-page-stack text-[var(--color-primary-text)]">
-
       {loadError && (
-        <p role="alert" className="m-0 rounded-xl bg-rose-400/10 p-3 text-sm text-rose-200">
+        <p
+          role="alert"
+          className="m-0 rounded-xl bg-rose-400/10 p-3 text-sm text-rose-200"
+        >
           Expenses could not be loaded: {loadError}
         </p>
       )}
       {saveError && (
-        <p role="alert" className="m-0 rounded-xl bg-rose-400/10 p-3 text-sm text-rose-200">
+        <p
+          role="alert"
+          className="m-0 rounded-xl bg-rose-400/10 p-3 text-sm text-rose-200"
+        >
           Expense changes could not be saved: {saveError}
         </p>
       )}
       {employeeLoadError && (
-        <p role="alert" className="m-0 rounded-xl bg-amber-400/10 p-3 text-sm text-amber-200">
+        <p
+          role="alert"
+          className="m-0 rounded-xl bg-amber-400/10 p-3 text-sm text-amber-200"
+        >
           Employee records could not be loaded; enter the responsible employee
           manually. {employeeLoadError}
         </p>
@@ -288,8 +319,12 @@ export default function AdminExpenses() {
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-[#141419] p-4 sm:p-5">
         <div>
-          <p className="mb-1 text-xs font-bold text-[#A1A1AA]">All recorded expenses</p>
-          <p className="m-0 text-2xl font-extrabold">{formatMoney(totalExpenses)}</p>
+          <p className="mb-1 text-xs font-bold text-[#A1A1AA]">
+            All recorded expenses
+          </p>
+          <p className="m-0 text-2xl font-extrabold">
+            {formatMoney(totalExpenses)}
+          </p>
         </div>
         <button
           type="button"
@@ -308,7 +343,9 @@ export default function AdminExpenses() {
         </div>
       ) : !loadError && expenses.length === 0 ? (
         <div className="rounded-xl border border-white/[0.08] bg-[#111116] px-5 py-10 text-center">
-          <p className="m-0 text-sm font-bold text-[#D1D1D6]">No expenses recorded yet.</p>
+          <p className="m-0 text-sm font-bold text-[#D1D1D6]">
+            No expenses recorded yet.
+          </p>
         </div>
       ) : !loadError ? (
         <div className="overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#141419]">
@@ -331,7 +368,9 @@ export default function AdminExpenses() {
                     {formatExpenseDate(expense.date)}
                   </td>
                   <td className="px-4 py-3">{expense.category}</td>
-                  <td className="max-w-[260px] px-4 py-3">{expense.description}</td>
+                  <td className="max-w-[260px] px-4 py-3">
+                    {expense.description}
+                  </td>
                   <td className="whitespace-nowrap px-4 py-3 text-right font-bold">
                     {formatMoney(expense.amount)}
                   </td>
@@ -386,7 +425,8 @@ export default function AdminExpenses() {
         <div
           className="mobile-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !saving) setEditorOpen(false);
+            if (event.target === event.currentTarget && !saving)
+              setEditorOpen(false);
           }}
         >
           <section
@@ -395,7 +435,10 @@ export default function AdminExpenses() {
             aria-labelledby="expenseEditorTitle"
             className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-white/10 bg-[#15151C] p-5 shadow-2xl sm:p-6"
           >
-            <h3 id="expenseEditorTitle" className="mb-5 mt-0 text-lg font-extrabold">
+            <h3
+              id="expenseEditorTitle"
+              className="mb-5 mt-0 text-lg font-extrabold"
+            >
               {editingExpense ? "Edit expense" : "Record expense"}
             </h3>
             <form onSubmit={submitExpense} className="space-y-3">
@@ -404,13 +447,18 @@ export default function AdminExpenses() {
                 <select
                   value={draft.category}
                   onChange={(event) =>
-                    setDraft((current) => ({ ...current, category: event.target.value }))
+                    setDraft((current) => ({
+                      ...current,
+                      category: event.target.value,
+                    }))
                   }
                   className={inputClass}
                   required
                 >
                   {categories.map((category) => (
-                    <option key={category} value={category}>{category}</option>
+                    <option key={category} value={category}>
+                      {category}
+                    </option>
                   ))}
                 </select>
               </label>
@@ -440,7 +488,10 @@ export default function AdminExpenses() {
                     step="0.01"
                     value={draft.amount}
                     onChange={(event) =>
-                      setDraft((current) => ({ ...current, amount: event.target.value }))
+                      setDraft((current) => ({
+                        ...current,
+                        amount: event.target.value,
+                      }))
                     }
                     className={inputClass}
                     required
@@ -452,7 +503,10 @@ export default function AdminExpenses() {
                     type="date"
                     value={draft.date}
                     onChange={(event) =>
-                      setDraft((current) => ({ ...current, date: event.target.value }))
+                      setDraft((current) => ({
+                        ...current,
+                        date: event.target.value,
+                      }))
                     }
                     className={inputClass}
                     required
@@ -518,7 +572,10 @@ export default function AdminExpenses() {
                 </label>
               )}
               <label className="block text-xs font-bold text-[#A1A1AA]">
-                Receipt <span className="font-normal text-[#777781]">(optional, PDF or image up to 5 MB)</span>
+                Receipt{" "}
+                <span className="font-normal text-[#777781]">
+                  (optional, PDF or image up to 5 MB)
+                </span>
                 <input
                   type="file"
                   accept="application/pdf,image/jpeg,image/png,image/webp"
@@ -548,19 +605,24 @@ export default function AdminExpenses() {
                   <span className="truncate">
                     {receiptFile?.name || editingExpense.receipt.name}
                   </span>
-                  {editingExpense?.receipt && !receiptFile && !removeReceipt && (
-                    <button
-                      type="button"
-                      onClick={() => setRemoveReceipt(true)}
-                      className="shrink-0 font-bold text-rose-300"
-                    >
-                      Remove receipt
-                    </button>
-                  )}
+                  {editingExpense?.receipt &&
+                    !receiptFile &&
+                    !removeReceipt && (
+                      <button
+                        type="button"
+                        onClick={() => setRemoveReceipt(true)}
+                        className="shrink-0 font-bold text-rose-300"
+                      >
+                        Remove receipt
+                      </button>
+                    )}
                 </div>
               )}
               {formError && (
-                <p role="alert" className="m-0 text-xs font-semibold text-rose-300">
+                <p
+                  role="alert"
+                  className="m-0 text-xs font-semibold text-rose-300"
+                >
                   {formError}
                 </p>
               )}

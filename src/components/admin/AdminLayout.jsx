@@ -109,7 +109,10 @@ export default function AdminLayout() {
     return () => {
       active = false;
       window.removeEventListener("storage", refreshStatus);
-      window.removeEventListener("motopots-store-status-updated", refreshStatus);
+      window.removeEventListener(
+        "motopots-store-status-updated",
+        refreshStatus,
+      );
       window.removeEventListener("motopots-settings-updated", refreshStatus);
     };
   }, []);
@@ -154,13 +157,13 @@ export default function AdminLayout() {
           className="mb-8 inline-flex flex-col leading-none no-underline"
         >
           <span className="hero-brand italic font-sans text-[1.15rem] font-extrabold sm:text-[1.4rem]">
-              Motopot's
-            </span>
-            <span className="italic hero-accent text-[0.15rem] font-sans font-extrabold text-[#E63946] sm:text-[0.60rem]">
-              Food House
-            </span>
+            Motopot's
+          </span>
+          <span className="italic hero-accent text-[0.15rem] font-sans font-extrabold text-[#E63946] sm:text-[0.60rem]">
+            Food House
+          </span>
         </Link>
-        
+
         <nav aria-label="Admin navigation" className="space-y-1">
           {navigation
             .filter(({ roles }) => roles.includes(role))
@@ -237,7 +240,11 @@ export default function AdminLayout() {
                 aria-hidden="true"
                 className={`h-1.5 w-1.5 rounded-full ${storeStatus === "open" ? "bg-emerald-300" : "bg-[#FF727D]"}`}
               />
-              {storeStatus === null ? "—" : storeStatus === "open" ? "Open" : "Closed"}
+              {storeStatus === null
+                ? "—"
+                : storeStatus === "open"
+                  ? "Open"
+                  : "Closed"}
             </div>
             <p className="m-0 text-[10px] font-semibold text-[#A1A1AA] sm:hidden">
               {compactTodayLabel}

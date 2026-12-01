@@ -813,7 +813,8 @@ export default function AdminSettings({
     [dateFilter, employeeFilter, shifts],
   );
   const selectedTab = role === "staff" ? "account" : activeTab;
-  const visibleTabs = role === "staff" ? tabs.filter((tab) => tab.id === "account") : tabs;
+  const visibleTabs =
+    role === "staff" ? tabs.filter((tab) => tab.id === "account") : tabs;
 
   const logout = async () => {
     const result = await showConfirm({

@@ -84,7 +84,8 @@ function AccountCreation() {
     /[A-Za-z]/.test(formData.password),
     /\d/.test(formData.password),
   ].filter(Boolean).length;
-  const strength = passwordScore < 2 ? "Weak" : passwordScore === 2 ? "Medium" : "Strong";
+  const strength =
+    passwordScore < 2 ? "Weak" : passwordScore === 2 ? "Medium" : "Strong";
   const validationErrors = getValidationErrors(formData);
   const canSubmit = Object.values(validationErrors).every((error) => !error);
 
@@ -198,7 +199,8 @@ function AccountCreation() {
               role="status"
               className="mb-4 rounded-xl border border-emerald-400/25 bg-emerald-400/10 p-3 text-sm text-emerald-200"
             >
-              Your account was created. Check your email if confirmation is required before logging in.
+              Your account was created. Check your email if confirmation is
+              required before logging in.
             </div>
           )}
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
@@ -289,7 +291,9 @@ function AccountCreation() {
                     className={`${inputClass} pr-12 ${submitted && validationErrors.password ? "border-[#FF8B93]" : ""}`}
                     autoComplete="new-password"
                     required
-                    aria-invalid={submitted && Boolean(validationErrors.password)}
+                    aria-invalid={
+                      submitted && Boolean(validationErrors.password)
+                    }
                   />
                   <button
                     type="button"

@@ -20,14 +20,19 @@ function readNoticeState() {
   } catch (error) {
     return {
       notices: [],
-      error: error instanceof Error ? error.message : "Operational notices could not be loaded.",
+      error:
+        error instanceof Error
+          ? error.message
+          : "Operational notices could not be loaded.",
     };
   }
 }
 
 function createNoticeId() {
-  return globalThis.crypto?.randomUUID?.()
-    || `notice-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  return (
+    globalThis.crypto?.randomUUID?.() ||
+    `notice-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  );
 }
 
 export default function AdminNotifications() {
@@ -84,7 +89,9 @@ export default function AdminNotifications() {
       showSuccess("Operational notice published");
     } catch (error) {
       setFormError(
-        error instanceof Error ? error.message : "The notice could not be published.",
+        error instanceof Error
+          ? error.message
+          : "The notice could not be published.",
       );
     } finally {
       setSaving(false);
@@ -109,7 +116,9 @@ export default function AdminNotifications() {
       showSuccess("Operational notice removed");
     } catch (error) {
       setSaveError(
-        error instanceof Error ? error.message : "The notice could not be removed.",
+        error instanceof Error
+          ? error.message
+          : "The notice could not be removed.",
       );
     }
   };
@@ -127,7 +136,10 @@ export default function AdminNotifications() {
       </header>
 
       {(snapshot.error || saveError) && (
-        <p role="alert" className="m-0 rounded-xl bg-rose-400/10 p-3 text-sm text-rose-200">
+        <p
+          role="alert"
+          className="m-0 rounded-xl bg-rose-400/10 p-3 text-sm text-rose-200"
+        >
           {snapshot.error || saveError}
         </p>
       )}
@@ -154,7 +166,10 @@ export default function AdminNotifications() {
           <textarea
             value={draft.message}
             onChange={(event) =>
-              setDraft((current) => ({ ...current, message: event.target.value }))
+              setDraft((current) => ({
+                ...current,
+                message: event.target.value,
+              }))
             }
             className={inputClass}
             rows="4"
@@ -168,7 +183,10 @@ export default function AdminNotifications() {
             <select
               value={draft.audience}
               onChange={(event) =>
-                setDraft((current) => ({ ...current, audience: event.target.value }))
+                setDraft((current) => ({
+                  ...current,
+                  audience: event.target.value,
+                }))
               }
               className={inputClass}
               required
@@ -181,12 +199,16 @@ export default function AdminNotifications() {
             </select>
           </label>
           <label className="block text-xs font-bold text-[#A1A1AA]">
-            Expires on <span className="font-normal text-[#777781]">(optional)</span>
+            Expires on{" "}
+            <span className="font-normal text-[#777781]">(optional)</span>
             <input
               type="date"
               value={draft.expiresAt}
               onChange={(event) =>
-                setDraft((current) => ({ ...current, expiresAt: event.target.value }))
+                setDraft((current) => ({
+                  ...current,
+                  expiresAt: event.target.value,
+                }))
               }
               className={inputClass}
             />
@@ -223,7 +245,9 @@ export default function AdminNotifications() {
                     {notice.message}
                   </p>
                   <p className="mb-0 mt-2 text-xs text-[#85858F]">
-                    {noticeAudiences.find((item) => item.value === notice.audience)?.label || notice.audience}
+                    {noticeAudiences.find(
+                      (item) => item.value === notice.audience,
+                    )?.label || notice.audience}
                     {notice.expiresAt ? ` · Expires ${notice.expiresAt}` : ""}
                   </p>
                 </div>

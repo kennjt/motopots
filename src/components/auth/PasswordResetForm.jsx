@@ -14,17 +14,11 @@ export default function PasswordResetForm() {
     event.preventDefault();
     const passwordError = getCustomerPasswordError(password);
     if (passwordError) {
-      showError(
-        "Password could not be updated",
-        passwordError,
-      );
+      showError("Password could not be updated", passwordError);
       return;
     }
     if (password !== confirmPassword) {
-      showError(
-        "Password could not be updated",
-        "Passwords do not match.",
-      );
+      showError("Password could not be updated", "Passwords do not match.");
       return;
     }
     setLoading(true);

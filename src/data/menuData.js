@@ -9,7 +9,7 @@ import cheesebomb from "../assets/cheesebomb.png";
 import takocanton from "../assets/takocanton.png";
 import takofries from "../assets/takofries.png";
 import fries from "../assets/fries.png";
-import { openAdminDatabase } from "./adminDatabase";
+import { loadCatalogForStaff } from "./catalogService";
 
 export const categories = [
   "All",
@@ -18,8 +18,6 @@ export const categories = [
   "Takoyaki",
   "Halo-Halo",
 ];
-const CATALOG_STORAGE_KEY = "motopots-menu-catalog";
-
 export const menuItems = [
   {
     id: "inasal",
@@ -171,87 +169,27 @@ export const menuItems = [
   },
 ];
 
-const hasStoredCatalog = () => {
-  try {
-    return JSON.parse(localStorage.getItem(CATALOG_STORAGE_KEY));
-  } catch {
-    return null;
-  }
-};
-
-const storedCatalog = hasStoredCatalog();
-if (storedCatalog?.items?.length) {
-  const storedById = new Map(storedCatalog.items.map((item) => [item.id, item]));
-  menuItems.forEach((item, index) => {
-    if (storedById.has(item.id)) menuItems[index] = storedById.get(item.id);
-  });
-  storedCatalog.items.forEach((item) => {
-    if (!menuItems.some((existing) => existing.id === item.id)) menuItems.push(item);
-  });
-  const storedCategories = storedCatalog.categories?.filter((category) => category !== "All");
-  if (Array.isArray(storedCategories)) {
-    categories.splice(1, categories.length - 1, ...storedCategories);
-  }
-}
 menuItems.forEach((item) => {
   if (item.available === undefined) item.available = true;
 });
 
-export function saveMenuCatalog(nextItems, nextCategories) {
-  const payload = { items: nextItems, categories: ["All", ...nextCategories] };
-  localStorage.setItem(CATALOG_STORAGE_KEY, JSON.stringify(payload));
-
-  if ("indexedDB" in window) {
-    openAdminDatabase()
-      .then((database) => {
-        const transaction = database.transaction("menu", "readwrite");
-        const store = transaction.objectStore("menu");
-        store.clear();
-        store.put({ id: "catalog", value: payload });
-        transaction.oncomplete = () => database.close();
-        transaction.onerror = () => {
-          database.close();
-          console.error(
-            "Unable to persist the menu catalog to IndexedDB.",
-            transaction.error,
-          );
-        };
-      })
-      .catch((error) =>
-        console.error(
-          "Unable to open the admin database for the menu catalog.",
-          error,
-        ),
-      );
-  }
-
-  menuItems.splice(0, menuItems.length, ...nextItems);
-  categories.splice(1, categories.length - 1, ...nextCategories);
-  window.dispatchEvent(new CustomEvent("motopots-menu-updated"));
-}
-
 export async function loadMenuCatalog() {
-  if (!("indexedDB" in window)) return;
   try {
-    const database = await openAdminDatabase();
-    const transaction = database.transaction("menu", "readonly");
-    const store = transaction.objectStore("menu");
-    const getRequest = store.get("catalog");
-    getRequest.onsuccess = () => {
-      const catalog = getRequest.result?.value;
-      if (Array.isArray(catalog?.items)) {
-        menuItems.splice(0, menuItems.length, ...catalog.items);
-        menuItems.forEach((item) => {
-          if (item.available === undefined) item.available = true;
-        });
-        categories.splice(1, categories.length - 1, ...(catalog.categories?.filter((category) => category !== "All") || []));
-        localStorage.setItem(CATALOG_STORAGE_KEY, JSON.stringify(catalog));
-        window.dispatchEvent(new CustomEvent("motopots-menu-updated"));
-      }
-      database.close();
-    };
+    const catalog = await loadCatalogForStaff();
+    const adminItems = catalog.items.map((item) => ({
+      ...item,
+      // Existing inventory recipes and local order reporting use legacy IDs;
+      // retain them as the local compatibility ID while itemId remains the
+      // authoritative production UUID.
+      id: item.legacyId || item.id,
+    }));
+    menuItems.splice(0, menuItems.length, ...adminItems);
+    categories.splice(1, categories.length - 1, ...catalog.categories.map((category) => category.name));
+    window.dispatchEvent(new CustomEvent("motopots-menu-updated"));
+    return catalog;
   } catch (error) {
-    console.error("Unable to load the menu catalog from IndexedDB.", error);
+    console.error("Unable to load the menu catalog from Supabase.", error);
+    throw error;
   }
 }
 

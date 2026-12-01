@@ -11,7 +11,8 @@ function Reveal({ children, className = "", delay = 0, scale = false }) {
     updateMotionPreference();
     mediaQuery.addEventListener?.("change", updateMotionPreference);
 
-    return () => mediaQuery.removeEventListener?.("change", updateMotionPreference);
+    return () =>
+      mediaQuery.removeEventListener?.("change", updateMotionPreference);
   }, []);
 
   useEffect(() => {

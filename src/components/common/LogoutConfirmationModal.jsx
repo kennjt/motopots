@@ -58,11 +58,18 @@ export default function LogoutConfirmationModal({ onCancel, onConfirm }) {
         <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[#FF4D5A]/10 text-[#FF4D5A]">
           <LogOut aria-hidden="true" className="h-5 w-5" strokeWidth={1.8} />
         </div>
-        <h2 id="logout-modal-title" className="m-0 px-8 font-heading text-xl font-bold tracking-tight text-white sm:text-2xl">
+        <h2
+          id="logout-modal-title"
+          className="m-0 px-8 font-heading text-xl font-bold tracking-tight text-white sm:text-2xl"
+        >
           Confirm Logout
         </h2>
-        <p id="logout-modal-description" className="mx-auto mb-0 mt-2 max-w-[22rem] text-sm leading-6 text-[#A1A1AA]">
-          Are you sure you want to log out of your account? You will need to sign in again to access the system.
+        <p
+          id="logout-modal-description"
+          className="mx-auto mb-0 mt-2 max-w-[22rem] text-sm leading-6 text-[#A1A1AA]"
+        >
+          Are you sure you want to log out of your account? You will need to
+          sign in again to access the system.
         </p>
         <div className="mt-6 flex justify-center gap-3">
           <button

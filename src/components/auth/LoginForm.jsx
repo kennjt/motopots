@@ -36,10 +36,17 @@ function LoginForm({
       setIsLoading(true);
       try {
         const email = formData.email.trim();
-        const { data, error } = await customerSupabase.auth.signInWithPassword({ email, password: formData.password });
-        if (error || !data.session) throw error || new Error("Invalid login credentials.");
+        const { data, error } = await customerSupabase.auth.signInWithPassword({
+          email,
+          password: formData.password,
+        });
+        if (error || !data.session)
+          throw error || new Error("Invalid login credentials.");
       } catch {
-        showError("Unable to log in", "Invalid email or password, or your email has not been confirmed yet.");
+        showError(
+          "Unable to log in",
+          "Invalid email or password, or your email has not been confirmed yet.",
+        );
         setIsLoading(false);
         return;
       } finally {
@@ -68,23 +75,29 @@ function LoginForm({
         }
 
         if (!response.ok) {
-          const message = response.status === 429
-            ? "Too many login attempts. Please try again later."
-            : response.status === 503
-              ? "Authentication is temporarily unavailable. Please try again later."
-              : "Invalid username or password.";
+          const message =
+            response.status === 429
+              ? "Too many login attempts. Please try again later."
+              : response.status === 503
+                ? "Authentication is temporarily unavailable. Please try again later."
+                : "Invalid username or password.";
           throw new Error(message);
         }
 
         if (!payload?.access_token || !payload?.refresh_token) {
-          throw new Error("Authentication is temporarily unavailable. Please try again later.");
+          throw new Error(
+            "Authentication is temporarily unavailable. Please try again later.",
+          );
         }
 
         const { error: sessionError } = await supabase.auth.setSession({
           access_token: payload.access_token,
           refresh_token: payload.refresh_token,
         });
-        if (sessionError) throw new Error("Authentication is temporarily unavailable. Please try again later.");
+        if (sessionError)
+          throw new Error(
+            "Authentication is temporarily unavailable. Please try again later.",
+          );
 
         showSuccess("Login successful", "Welcome back.");
         navigate("/staff");
@@ -100,7 +113,10 @@ function LoginForm({
       }
       return;
     }
-    showSuccess("Login successful", `Welcome back${formData.email ? `, ${formData.email}` : ""}.`);
+    showSuccess(
+      "Login successful",
+      `Welcome back${formData.email ? `, ${formData.email}` : ""}.`,
+    );
 
     if (role === "customer") {
       navigate("/customer");
@@ -126,7 +142,6 @@ function LoginForm({
       aria-label={isCustomer ? "User sign in" : "Admin sign in"}
       className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-[25rem] space-y-4 overflow-y-auto rounded-2xl border border-white/10 bg-[#22222B] p-5 shadow-xl shadow-black/30 sm:max-h-[calc(100dvh-2rem)]"
     >
-
       <div className="-mb-2 flex justify-end">
         <button
           type="button"

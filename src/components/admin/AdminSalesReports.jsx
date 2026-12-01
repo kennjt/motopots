@@ -87,7 +87,15 @@ function downloadReportCsv(report, startDate, endDate) {
     ["Expenses total", report.totalExpenses],
     ["Estimated net income", report.netIncome],
     [],
-    ["Expense details", "Date", "Category", "Description", "Employee", "Amount", "Receipt"],
+    [
+      "Expense details",
+      "Date",
+      "Category",
+      "Description",
+      "Employee",
+      "Amount",
+      "Receipt",
+    ],
     ...report.expenses.map((expense) => [
       "",
       expense.date,
@@ -177,14 +185,17 @@ export default function AdminSalesReports() {
     const date = getBusinessDateKey(new Date());
     return `${date.slice(0, 7)}-01`;
   });
-  const [endDate, setEndDate] = useState(() =>
-    getBusinessDateKey(new Date()),
-  );
+  const [endDate, setEndDate] = useState(() => getBusinessDateKey(new Date()));
 
   useEffect(() => {
     let active = true;
     const syncOrders = (event) => {
-      if (!event || event.type !== "storage" || event.key === ORDERS_STORAGE_KEY || event.key === null) {
+      if (
+        !event ||
+        event.type !== "storage" ||
+        event.key === ORDERS_STORAGE_KEY ||
+        event.key === null
+      ) {
         setOrders(readOrders());
       }
     };
@@ -310,7 +321,10 @@ export default function AdminSalesReports() {
   return (
     <section className="admin-page-shell admin-page-stack">
       {expensesError && (
-        <p role="alert" className="m-0 rounded-xl bg-rose-400/10 p-3 text-sm text-rose-200">
+        <p
+          role="alert"
+          className="m-0 rounded-xl bg-rose-400/10 p-3 text-sm text-rose-200"
+        >
           Expense data could not be loaded, so net income and complete report
           exports are unavailable: {expensesError}
         </p>
@@ -386,12 +400,34 @@ export default function AdminSalesReports() {
             />
             <MetricCard
               label="Recorded expenses"
-              value={expensesLoading ? <Skeleton className="h-8 w-28" /> : expensesError ? "—" : formatMoney(report.totalExpenses)}
-              detail={expensesLoading ? <Skeleton className="mt-2 h-3 w-36" /> : `${report.expenses.length} expense records in range`}
+              value={
+                expensesLoading ? (
+                  <Skeleton className="h-8 w-28" />
+                ) : expensesError ? (
+                  "—"
+                ) : (
+                  formatMoney(report.totalExpenses)
+                )
+              }
+              detail={
+                expensesLoading ? (
+                  <Skeleton className="mt-2 h-3 w-36" />
+                ) : (
+                  `${report.expenses.length} expense records in range`
+                )
+              }
             />
             <MetricCard
               label="Estimated net income"
-              value={expensesLoading ? <Skeleton className="h-8 w-28" /> : expensesError ? "—" : formatMoney(report.netIncome)}
+              value={
+                expensesLoading ? (
+                  <Skeleton className="h-8 w-28" />
+                ) : expensesError ? (
+                  "—"
+                ) : (
+                  formatMoney(report.netIncome)
+                )
+              }
               detail="Net sales minus recorded expenses"
             />
             <MetricCard
@@ -413,7 +449,9 @@ export default function AdminSalesReports() {
 
           <div className="grid gap-4 xl:grid-cols-2">
             <section className="rounded-2xl border border-white/[0.07] bg-[#141419] p-4 sm:p-5">
-              <h3 className="m-0 text-base font-extrabold">Payment method totals</h3>
+              <h3 className="m-0 text-base font-extrabold">
+                Payment method totals
+              </h3>
               <p className="mb-0 mt-1 text-xs text-[#85858F]">
                 Completed orders grouped by payment method
               </p>
@@ -423,16 +461,25 @@ export default function AdminSalesReports() {
                     <thead className="text-xs text-[#85858F]">
                       <tr>
                         <th className="py-2 pr-3 font-bold">Payment method</th>
-                        <th className="py-2 pr-3 text-right font-bold">Orders</th>
+                        <th className="py-2 pr-3 text-right font-bold">
+                          Orders
+                        </th>
                         <th className="py-2 text-right font-bold">Sales</th>
                       </tr>
                     </thead>
                     <tbody>
                       {report.paymentTotals.map((payment) => (
-                        <tr key={payment.method} className="border-t border-white/[0.06]">
+                        <tr
+                          key={payment.method}
+                          className="border-t border-white/[0.06]"
+                        >
                           <td className="py-3 pr-3">{payment.method}</td>
-                          <td className="py-3 pr-3 text-right">{payment.count}</td>
-                          <td className="py-3 text-right font-bold">{formatMoney(payment.sales)}</td>
+                          <td className="py-3 pr-3 text-right">
+                            {payment.count}
+                          </td>
+                          <td className="py-3 text-right font-bold">
+                            {formatMoney(payment.sales)}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -456,16 +503,25 @@ export default function AdminSalesReports() {
                     <thead className="text-xs text-[#85858F]">
                       <tr>
                         <th className="py-2 pr-3 font-bold">Item</th>
-                        <th className="py-2 pr-3 text-right font-bold">Quantity</th>
+                        <th className="py-2 pr-3 text-right font-bold">
+                          Quantity
+                        </th>
                         <th className="py-2 text-right font-bold">Sales</th>
                       </tr>
                     </thead>
                     <tbody>
                       {report.bestSellers.map((item) => (
-                        <tr key={item.key} className="border-t border-white/[0.06]">
+                        <tr
+                          key={item.key}
+                          className="border-t border-white/[0.06]"
+                        >
                           <td className="py-3 pr-3">{item.name}</td>
-                          <td className="py-3 pr-3 text-right">{item.quantity}</td>
-                          <td className="py-3 text-right font-bold">{formatMoney(item.sales)}</td>
+                          <td className="py-3 pr-3 text-right">
+                            {item.quantity}
+                          </td>
+                          <td className="py-3 text-right font-bold">
+                            {formatMoney(item.sales)}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -482,14 +538,23 @@ export default function AdminSalesReports() {
           <section className="rounded-2xl border border-white/[0.07] bg-[#141419] p-4 sm:p-5">
             <h3 className="m-0 text-base font-extrabold">Expenses in range</h3>
             {expensesLoading ? (
-              <div aria-busy="true" aria-label="Loading expenses" className="mt-4 overflow-x-auto">
+              <div
+                aria-busy="true"
+                aria-label="Loading expenses"
+                className="mt-4 overflow-x-auto"
+              >
                 <table className="w-full min-w-[700px] text-left text-sm">
                   <tbody>
                     {Array.from({ length: 5 }, (_, rowIndex) => (
-                      <tr key={rowIndex} className="border-t border-white/[0.06]">
+                      <tr
+                        key={rowIndex}
+                        className="border-t border-white/[0.06]"
+                      >
                         {Array.from({ length: 6 }, (_, cellIndex) => (
                           <td key={cellIndex} className="py-3 pr-3">
-                            <Skeleton className={`h-3 ${cellIndex === 2 ? "w-40" : cellIndex === 4 ? "ml-auto w-20" : "w-24"}`} />
+                            <Skeleton
+                              className={`h-3 ${cellIndex === 2 ? "w-40" : cellIndex === 4 ? "ml-auto w-20" : "w-24"}`}
+                            />
                           </td>
                         ))}
                       </tr>
@@ -516,12 +581,17 @@ export default function AdminSalesReports() {
                   </thead>
                   <tbody>
                     {report.expenses.map((expense) => (
-                      <tr key={expense.id} className="border-t border-white/[0.06]">
+                      <tr
+                        key={expense.id}
+                        className="border-t border-white/[0.06]"
+                      >
                         <td className="whitespace-nowrap py-3 pr-3 text-[#A1A1AA]">
                           {expense.date}
                         </td>
                         <td className="py-3 pr-3">{expense.category}</td>
-                        <td className="max-w-[240px] py-3 pr-3">{expense.description}</td>
+                        <td className="max-w-[240px] py-3 pr-3">
+                          {expense.description}
+                        </td>
                         <td className="py-3 pr-3">{expense.employeeName}</td>
                         <td className="whitespace-nowrap py-3 pr-3 text-right font-bold">
                           {formatMoney(expense.amount)}
@@ -544,7 +614,10 @@ export default function AdminSalesReports() {
                       </tr>
                     ))}
                     <tr className="border-t border-white/[0.06]">
-                      <td colSpan="4" className="py-3 pr-3 text-right font-extrabold">
+                      <td
+                        colSpan="4"
+                        className="py-3 pr-3 text-right font-extrabold"
+                      >
                         Total expenses
                       </td>
                       <td className="py-3 pr-3 text-right font-extrabold">
@@ -580,15 +653,22 @@ export default function AdminSalesReports() {
                     {report.sortedOrders.map((order) => {
                       const date = getOrderDate(order);
                       return (
-                        <tr key={order.id} className="border-t border-white/[0.06]">
+                        <tr
+                          key={order.id}
+                          className="border-t border-white/[0.06]"
+                        >
                           <td className="py-3 pr-3 text-[#A1A1AA]">
-                            {date ? businessDateTimeFormatter.format(date) : "—"}
+                            {date
+                              ? businessDateTimeFormatter.format(date)
+                              : "—"}
                           </td>
                           <td className="py-3 pr-3 font-bold">
                             #{formatOrderId(order.id)}
                           </td>
                           <td className="py-3 pr-3">{getOrderStatus(order)}</td>
-                          <td className="py-3 pr-3">{getPaymentMethod(order)}</td>
+                          <td className="py-3 pr-3">
+                            {getPaymentMethod(order)}
+                          </td>
                           <td className="py-3 text-right font-bold">
                             {formatMoney(getOrderRevenue(order))}
                           </td>

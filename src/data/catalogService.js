@@ -37,6 +37,20 @@ export const BUNDLED_IMAGE_BY_LEGACY_PRODUCT_ID = Object.freeze({
   "regular-fries": fries,
 });
 
+const BUNDLED_IMAGE_BY_PRODUCT_NAME = Object.freeze({
+  "bacolod chicken inasal": inasal,
+  "bacolod chicken inasal platter": inasalplatter,
+  takoyaki: octobits,
+  "cheese bomb": cheesebomb,
+  "tako canton": takocanton,
+  "tako fries": takofries,
+  "special halo-halo": halohalo,
+  "saging con yelo": sagingConYelo,
+  "cheesy halo-halo": cheesyHaloHalo,
+  "mais con yelo": maisConYelo,
+  "regular fries": fries,
+});
+
 export const LEGACY_PRODUCT_ID_BY_ITEM_ID = Object.freeze({
   "20000000-0000-4000-8000-000000000001": "inasal",
   "20000000-0000-4000-8000-000000000002": "inasal-platter",
@@ -44,11 +58,11 @@ export const LEGACY_PRODUCT_ID_BY_ITEM_ID = Object.freeze({
   "20000000-0000-4000-8000-000000000004": "cheese-bomb",
   "20000000-0000-4000-8000-000000000005": "tako-canton",
   "20000000-0000-4000-8000-000000000006": "tako-fries",
-  "20000000-0000-4000-8000-000000000007": "special-halo-halo",
-  "20000000-0000-4000-8000-000000000008": "saging-con-yelo",
-  "20000000-0000-4000-8000-000000000009": "cheesy-halo-halo",
-  "20000000-0000-4000-8000-000000000010": "mais-con-yelo",
-  "20000000-0000-4000-8000-000000000011": "regular-fries",
+  "20000000-0000-4000-8000-000000000007": "regular-fries",
+  "20000000-0000-4000-8000-000000000008": "special-halo-halo",
+  "20000000-0000-4000-8000-000000000009": "saging-con-yelo",
+  "20000000-0000-4000-8000-000000000010": "cheesy-halo-halo",
+  "20000000-0000-4000-8000-000000000011": "mais-con-yelo",
 });
 
 function queryError(resource, error) {
@@ -56,21 +70,31 @@ function queryError(resource, error) {
   return new Error(`Unable to load ${resource}: ${message}`);
 }
 
-function resolveImage(itemId, photo) {
-  const legacyId = LEGACY_PRODUCT_ID_BY_ITEM_ID[itemId];
-  if (legacyId) {
+function resolveImage(itemId, photo, itemName) {
+  if (photo) {
+    if (/^https?:\/\//i.test(photo)) {
+      return { image: photo, imageSource: "storage", unresolvedPhoto: null };
+    }
+    const { data } = customerSupabase.storage.from("menu-images").getPublicUrl(photo);
     return {
-      image: BUNDLED_IMAGE_BY_LEGACY_PRODUCT_ID[legacyId] || null,
-      imageSource: "bundled",
-      unresolvedPhoto: photo || null,
+      image: data?.publicUrl || null,
+      imageSource: data?.publicUrl ? "storage" : "unresolved-photo",
+      unresolvedPhoto: data?.publicUrl ? null : photo,
     };
   }
 
-  if (photo) {
-    console.warn(
-      `Catalog image reference for item ${itemId} is unresolved; no Storage bucket is assumed.`,
-    );
-    return { image: null, imageSource: "unresolved-photo", unresolvedPhoto: photo };
+  const legacyId = LEGACY_PRODUCT_ID_BY_ITEM_ID[itemId];
+  const nameKey = String(itemName || "").trim().toLowerCase();
+  const bundledImage =
+    (legacyId && BUNDLED_IMAGE_BY_LEGACY_PRODUCT_ID[legacyId]) ||
+    BUNDLED_IMAGE_BY_PRODUCT_NAME[nameKey];
+
+  if (bundledImage) {
+    return {
+      image: bundledImage,
+      imageSource: "bundled",
+      unresolvedPhoto: photo || null,
+    };
   }
 
   console.warn(
@@ -131,7 +155,7 @@ async function readCatalogRows(client, { availableOnly = false, itemId } = {}) {
   return { categories, menuItems, variants, optionGroups, options };
 }
 
-export function normalizeCatalog({ categories = [], menuItems = [], variants = [], optionGroups = [], options = [] }) {
+export function normalizeCatalog({ categories = [], menuItems = [], variants = [], optionGroups = [], options = [] }, { availableOnly = false } = {}) {
   const categoriesById = new Map(categories.map((row) => [row.category_id, row]));
   const variantsByItemId = new Map();
   const groupsByItemId = new Map();
@@ -183,8 +207,10 @@ export function normalizeCatalog({ categories = [], menuItems = [], variants = [
 
   const items = menuItems.map((row) => {
     const category = categoriesById.get(row.category_id) || null;
-    const itemOptions = groupsByItemId.get(row.item_id) || [];
-    const imageResolution = resolveImage(row.item_id, row.photo);
+    const itemOptions = (groupsByItemId.get(row.item_id) || []).filter(
+      (group) => !availableOnly || group.options.length > 0,
+    );
+    const imageResolution = resolveImage(row.item_id, row.photo, row.item_name);
     imageByItemId[row.item_id] = imageResolution.image;
     return {
       ...row,
@@ -204,6 +230,9 @@ export function normalizeCatalog({ categories = [], menuItems = [], variants = [
       optionGroups: itemOptions,
       options: itemOptions.flatMap((group) => group.options),
       addOns: itemOptions.flatMap((group) => group.options),
+      flavors: itemOptions
+        .filter((group) => String(group.name || "").toLowerCase() === "flavors")
+        .flatMap((group) => group.options.map((option) => option.label)),
     };
   });
 
@@ -319,7 +348,7 @@ export function makeCatalogCartItem(product, selection = {}) {
 
 export async function loadPublicCatalog() {
   const rows = await readCatalogRows(customerSupabase, { availableOnly: true });
-  return normalizeCatalog(rows);
+  return normalizeCatalog(rows, { availableOnly: true });
 }
 
 export async function loadCatalogForStaff() {

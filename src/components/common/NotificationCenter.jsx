@@ -37,11 +37,17 @@ function getCustomerName(order) {
 function matchesCustomer(order, profile) {
   if (!profile) return false;
   const customer = typeof order.customer === "object" ? order.customer : {};
-  const orderEmail = String(customer.email || "").trim().toLowerCase();
-  const profileEmail = String(profile.email || "").trim().toLowerCase();
+  const orderEmail = String(customer.email || "")
+    .trim()
+    .toLowerCase();
+  const profileEmail = String(profile.email || "")
+    .trim()
+    .toLowerCase();
   if (orderEmail && profileEmail) return orderEmail === profileEmail;
   const orderName = getCustomerName(order).trim().toLowerCase();
-  const profileName = String(profile.name || "").trim().toLowerCase();
+  const profileName = String(profile.name || "")
+    .trim()
+    .toLowerCase();
   return Boolean(orderName && profileName && orderName === profileName);
 }
 
@@ -75,31 +81,40 @@ function buildNotifications(audience) {
   try {
     readIds = readNotificationReadState()[audience];
   } catch (error) {
-    errors.push(error instanceof Error ? error.message : "Notification status could not be loaded.");
+    errors.push(
+      error instanceof Error
+        ? error.message
+        : "Notification status could not be loaded.",
+    );
   }
 
   try {
     const today = getDateKey();
     readOperationalNotices()
-      .filter((notice) => (
-        notice.active
-        && (!notice.expiresAt || notice.expiresAt >= today)
-        && (
-          notice.audience === "all"
-          || (audience === "admin" && notice.audience === "admins")
-          || (audience === "customer" && notice.audience === "customers")
-        )
-      ))
-      .forEach((notice) => notifications.push({
-        id: `notice:${notice.id}`,
-        title: notice.title,
-        message: notice.message,
-        timestamp: notice.createdAt,
-        href: null,
-        type: "notice",
-      }));
+      .filter(
+        (notice) =>
+          notice.active &&
+          (!notice.expiresAt || notice.expiresAt >= today) &&
+          (notice.audience === "all" ||
+            (audience === "admin" && notice.audience === "admins") ||
+            (audience === "customer" && notice.audience === "customers")),
+      )
+      .forEach((notice) =>
+        notifications.push({
+          id: `notice:${notice.id}`,
+          title: notice.title,
+          message: notice.message,
+          timestamp: notice.createdAt,
+          href: null,
+          type: "notice",
+        }),
+      );
   } catch (error) {
-    errors.push(error instanceof Error ? error.message : "Operational notices could not be loaded.");
+    errors.push(
+      error instanceof Error
+        ? error.message
+        : "Operational notices could not be loaded.",
+    );
   }
 
   const orders = readOrders();
@@ -107,9 +122,10 @@ function buildNotifications(audience) {
     orders.forEach((order) => {
       const status = getOrderStatus(order);
       if (status === "Cancellation Requested") {
-        const requestAt = order.cancellationRequestedAt
-          || order.statusHistory?.at(-1)?.timestamp
-          || order.createdAt;
+        const requestAt =
+          order.cancellationRequestedAt ||
+          order.statusHistory?.at(-1)?.timestamp ||
+          order.createdAt;
         notifications.push({
           id: `cancellation:${order.id}:${requestAt || "pending"}`,
           title: "Cancellation request",
@@ -137,17 +153,25 @@ function buildNotifications(audience) {
         if (!level) return;
         notifications.push({
           id: `stock:${item.id}:${level}`,
-          title: level === "Out of stock" ? "Item out of stock" : `${level} inventory`,
+          title:
+            level === "Out of stock"
+              ? "Item out of stock"
+              : `${level} inventory`,
           message: `${item.name}: ${item.stock} / ${item.capacity} ${item.unit}.`,
           timestamp: item.updatedAt || "",
           href: "/staff/inventory/ingredients",
-          type: level === "Out of stock" || level === "Critical low"
-            ? "urgent"
-            : "warning",
+          type:
+            level === "Out of stock" || level === "Critical low"
+              ? "urgent"
+              : "warning",
         });
       });
     } catch (error) {
-      errors.push(error instanceof Error ? error.message : "Inventory alerts could not be loaded.");
+      errors.push(
+        error instanceof Error
+          ? error.message
+          : "Inventory alerts could not be loaded.",
+      );
     }
   } else {
     try {
@@ -170,17 +194,21 @@ function buildNotifications(audience) {
                 type: entry.status === "Cancelled" ? "warning" : "order",
               });
             });
-        });
+          });
       }
     } catch (error) {
-      errors.push(error instanceof Error ? error.message : "Customer order alerts could not be loaded.");
+      errors.push(
+        error instanceof Error
+          ? error.message
+          : "Customer order alerts could not be loaded.",
+      );
     }
   }
 
   notifications.sort(
     (left, right) =>
-      (new Date(right.timestamp).getTime() || 0)
-      - (new Date(left.timestamp).getTime() || 0),
+      (new Date(right.timestamp).getTime() || 0) -
+      (new Date(left.timestamp).getTime() || 0),
   );
   return { notifications, readIds, error: errors.join(" ") };
 }
@@ -214,8 +242,8 @@ export default function NotificationCenter({
     const refresh = () => setSnapshot(buildNotifications(audience));
     const onStorage = (event) => {
       if (
-        !event.key
-        || [
+        !event.key ||
+        [
           ORDERS_STORAGE_KEY,
           INVENTORY_STORAGE_KEY,
           OPERATIONAL_NOTICES_KEY,
@@ -228,7 +256,10 @@ export default function NotificationCenter({
       }
     };
     const closeOnOutsideClick = (event) => {
-      if (containerRef.current && !containerRef.current.contains(event.target)) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target)
+      ) {
         setOpen(false);
       }
     };
@@ -266,7 +297,10 @@ export default function NotificationCenter({
     } catch (error) {
       setSnapshot((current) => ({
         ...current,
-        error: error instanceof Error ? error.message : "Notification status could not be saved.",
+        error:
+          error instanceof Error
+            ? error.message
+            : "Notification status could not be saved.",
       }));
     }
   };
@@ -281,7 +315,10 @@ export default function NotificationCenter({
     } catch (error) {
       setSnapshot((current) => ({
         ...current,
-        error: error instanceof Error ? error.message : "Notification status could not be saved.",
+        error:
+          error instanceof Error
+            ? error.message
+            : "Notification status could not be saved.",
       }));
     }
   };
@@ -321,7 +358,10 @@ export default function NotificationCenter({
             </button>
           </div>
           {snapshot.error && (
-            <p role="alert" className="m-0 border-b border-white/[0.06] bg-rose-400/10 px-4 py-3 text-xs text-rose-200">
+            <p
+              role="alert"
+              className="m-0 border-b border-white/[0.06] bg-rose-400/10 px-4 py-3 text-xs text-rose-200"
+            >
               Some alerts could not be loaded: {snapshot.error}
             </p>
           )}
