@@ -12,12 +12,12 @@ function rows(promoPrice = null) {
   };
 }
 
-describe("database-backed promotional catalog pricing", () => {
-  it("keeps one product in its original category while marking it for Promos", () => {
+describe("deferred promotional catalog pricing", () => {
+  it("ignores unavailable promotional columns while the feature is disabled", () => {
     const catalog = normalizeCatalog(rows(80));
     expect(catalog.items).toHaveLength(1);
-    expect(catalog.items[0]).toMatchObject({ category: "Meals", isPromo: true });
-    expect(catalog.items[0].variants[0]).toMatchObject({ price: 80, regularPrice: 100, promoPrice: 80 });
+    expect(catalog.items[0]).toMatchObject({ category: "Meals", isPromo: false });
+    expect(catalog.items[0].variants[0]).toMatchObject({ price: 100, regularPrice: 100, promoPrice: null });
   });
 
   it("does not mark a product for Promos when promotion is disabled", () => {
@@ -26,15 +26,15 @@ describe("database-backed promotional catalog pricing", () => {
     expect(catalog.items[0].variants[0].price).toBe(100);
   });
 
-  it("uses the effective promotional price in the cart while preserving the regular price", () => {
+  it("uses the regular price in the cart while promotions are disabled", () => {
     const product = normalizeCatalog(rows(80)).items[0];
     const cartItem = makeCatalogCartItem(product, { variantId });
     expect(cartItem).toMatchObject({
-      basePrice: 80,
+      basePrice: 100,
       regularBasePrice: 100,
-      promotionalBasePrice: 80,
-      promotionApplied: true,
-      finalUnitPrice: 80,
+      promotionalBasePrice: null,
+      promotionApplied: false,
+      finalUnitPrice: 100,
     });
   });
 });

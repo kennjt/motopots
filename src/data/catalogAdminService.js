@@ -1,5 +1,5 @@
 import { supabase } from "../utils/supabase";
-import { loadCatalogForStaff } from "./catalogService";
+import { loadCatalogForStaff, PROMOTIONS_ENABLED } from "./catalogService";
 
 const IMAGE_BUCKET = "menu-images";
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -109,7 +109,7 @@ function validateProduct(product, groups) {
   variants.forEach((variant) => {
     if (!variant.label?.trim()) throw new Error("Variant names are required.");
     const regularPrice = requirePrice(variant.price, `Variant ${variant.label} price`);
-    if (variant.promoPrice !== null && variant.promoPrice !== undefined && variant.promoPrice !== "") {
+    if (PROMOTIONS_ENABLED && variant.promoPrice !== null && variant.promoPrice !== undefined && variant.promoPrice !== "") {
       const promoPrice = Number(variant.promoPrice);
       if (!Number.isFinite(promoPrice) || promoPrice <= 0 || promoPrice >= regularPrice) {
         throw new Error(`Promotional price for ${variant.label} must be greater than zero and lower than the regular price.`);
@@ -197,18 +197,20 @@ export async function saveCatalogProduct(product, { imageFile = null } = {}) {
       await supabase.storage.from(IMAGE_BUCKET).remove([product.photo]);
     }
   }
-  const promotionPayload = (product.variants || []).map((variant) => ({
-    variantId: isUuid(variant.id) && (product.originalVariants || []).some((original) => original.id === variant.id)
-      ? variant.id
-      : null,
-    variantName: variant.label.trim(),
-    promoPrice: variant.promoPrice === "" || variant.promoPrice == null ? null : Number(variant.promoPrice),
-  }));
-  const { error: promotionError } = await supabase.rpc("set_menu_item_promotions", {
-    p_item_id: data,
-    p_variants: promotionPayload,
-  });
-  throwQueryError("Unable to save promotional prices", promotionError);
+  if (PROMOTIONS_ENABLED) {
+    const promotionPayload = (product.variants || []).map((variant) => ({
+      variantId: isUuid(variant.id) && (product.originalVariants || []).some((original) => original.id === variant.id)
+        ? variant.id
+        : null,
+      variantName: variant.label.trim(),
+      promoPrice: variant.promoPrice === "" || variant.promoPrice == null ? null : Number(variant.promoPrice),
+    }));
+    const { error: promotionError } = await supabase.rpc("set_menu_item_promotions", {
+      p_item_id: data,
+      p_variants: promotionPayload,
+    });
+    throwQueryError("Unable to save promotional prices", promotionError);
+  }
   return { itemId: data, previousPhoto: product.photo || null, photo };
 }
 

@@ -9,6 +9,7 @@ import {
   saveCatalogCategory,
   saveCatalogProduct,
 } from "../../data/catalogAdminService";
+import { PROMOTIONS_ENABLED } from "../../data/catalogService";
 import { ImageWithSkeleton } from "../common/Skeleton";
 import { showConfirm, showError, showSuccess } from "../../utils/swal";
 
@@ -967,7 +968,7 @@ export default function AdminMenuCatalog({
                 {draft.variants.map((variant, index) => (
                   <div
                     key={variant.id}
-                    className="mb-2 grid grid-cols-[1fr_110px_110px_32px] gap-2"
+                    className={`mb-2 grid gap-2 ${PROMOTIONS_ENABLED ? "grid-cols-[1fr_110px_110px_32px]" : "grid-cols-[1fr_120px_32px]"}`}
                   >
                     <input
                       value={variant.label}
@@ -988,7 +989,7 @@ export default function AdminMenuCatalog({
                       placeholder="Price"
                       className="rounded-lg border border-white/10 bg-[#22222B] px-3 py-2 text-sm text-white"
                     />
-                    <input
+                    {PROMOTIONS_ENABLED && <input
                       type="number"
                       min="0.01"
                       step="0.01"
@@ -999,7 +1000,7 @@ export default function AdminMenuCatalog({
                       placeholder="Promo price"
                       aria-label={`Promotional price for ${variant.label || "variant"}`}
                       className="rounded-lg border border-[#E63946]/30 bg-[#22222B] px-3 py-2 text-sm text-white"
-                    />
+                    />}
                     <button
                       type="button"
                       onClick={() =>

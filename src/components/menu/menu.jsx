@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   getCatalogSelectionError,
   makeCatalogCartItem,
+  PROMOTIONS_ENABLED,
 } from "../../data/catalogService";
 import { ImageWithSkeleton } from "../common/Skeleton";
 import Reveal from "../common/Reveal";
@@ -31,7 +32,11 @@ function Menu({
   const [selection, setSelection] = useState({ optionIds: [] });
   const categories = useMemo(
     () => [
-      ...new Set(["All", "Promos", ...catalogCategories.map((category) => category.name)]),
+      ...new Set([
+        "All",
+        ...(PROMOTIONS_ENABLED ? ["Promos"] : []),
+        ...catalogCategories.map((category) => category.name),
+      ]),
     ],
     [catalogCategories],
   );
@@ -39,7 +44,9 @@ function Menu({
     (item) =>
       item.available !== false &&
       (activeCategory === "All" ||
-        (activeCategory === "Promos" ? item.isPromo === true : item.category === activeCategory)) &&
+        (PROMOTIONS_ENABLED && activeCategory === "Promos"
+          ? item.isPromo === true
+          : item.category === activeCategory)) &&
       item.name.toLowerCase().includes(search.toLowerCase()),
   );
 
@@ -109,7 +116,7 @@ function Menu({
           </span>
           <span className="font-heading shrink-0 font-bold text-[#F5F5F5]">
             <>
-              {variant.isPromo && (
+              {PROMOTIONS_ENABLED && variant.isPromo && (
                 <span className="mr-1 text-[#A1A1AA] line-through">{formatMoney(variant.regularPrice)}</span>
               )}
               {formatMoney(variant.price)}

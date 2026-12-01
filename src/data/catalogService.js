@@ -14,10 +14,13 @@ import { supabase } from "../utils/supabase";
 
 const CATEGORY_FIELDS =
   "category_id, category_name, description, sort_order";
+export const PROMOTIONS_ENABLED = false;
 const MENU_ITEM_FIELDS =
   "item_id, category_id, item_name, description, photo, prep_time, is_available";
 const VARIANT_FIELDS =
-  "variant_id, item_id, variant_name, price, promo_price, is_available";
+  PROMOTIONS_ENABLED
+    ? "variant_id, item_id, variant_name, price, promo_price, is_available"
+    : "variant_id, item_id, variant_name, price, is_available";
 const OPTION_GROUP_FIELDS =
   "option_group_id, item_id, group_name, selection_type, is_required, min_selections, max_selections, sort_order";
 const OPTION_FIELDS =
@@ -166,9 +169,9 @@ export function normalizeCatalog({ categories = [], menuItems = [], variants = [
       name: row.variant_name,
       label: row.variant_name,
       regularPrice: Number(row.price),
-      promoPrice: row.promo_price == null ? null : Number(row.promo_price),
-      isPromo: row.promo_price != null,
-      price: row.promo_price == null ? Number(row.price) : Number(row.promo_price),
+      promoPrice: PROMOTIONS_ENABLED && row.promo_price != null ? Number(row.promo_price) : null,
+      isPromo: PROMOTIONS_ENABLED && row.promo_price != null,
+      price: Number(row.price),
       available: row.is_available,
     });
     variantsByItemId.set(row.item_id, rows);
@@ -227,7 +230,7 @@ export function normalizeCatalog({ categories = [], menuItems = [], variants = [
       prepTime: row.prep_time,
       available: row.is_available,
       variants: itemVariants,
-      isPromo: itemVariants.some((variant) => variant.isPromo),
+      isPromo: PROMOTIONS_ENABLED && itemVariants.some((variant) => variant.isPromo),
       optionGroups: itemOptions,
       options: itemOptions.flatMap((group) => group.options),
       addOns: itemOptions.flatMap((group) => group.options),
@@ -341,8 +344,8 @@ export function makeCatalogCartItem(product, selection = {}) {
     quantity: 1,
     basePrice,
     regularBasePrice: Number(variant.regularPrice ?? variant.price ?? 0),
-    promotionalBasePrice: variant.promoPrice,
-    promotionApplied: variant.isPromo === true,
+    promotionalBasePrice: PROMOTIONS_ENABLED ? variant.promoPrice : null,
+    promotionApplied: PROMOTIONS_ENABLED && variant.isPromo === true,
     addOnTotal,
     finalUnitPrice,
     price: finalUnitPrice,
