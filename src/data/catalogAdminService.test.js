@@ -121,6 +121,75 @@ describe("catalog administration persistence", () => {
     expect(addOn.id).toBe(existingProduct.optionGroups[0].options[0].id);
   });
 
+  it("inserts one new variant without inventing a variant UUID", async () => {
+    supabaseMock.rpc.mockResolvedValueOnce({ data: "10000000-0000-4000-8000-000000000099", error: null });
+
+    await saveCatalogProduct({
+      ...existingProduct,
+      itemId: null,
+      photo: null,
+      variants: [{ id: null, label: "Regular", price: 100 }],
+      originalVariants: [],
+      optionGroups: [],
+      originalOptionGroups: [],
+    });
+
+    const payload = supabaseMock.rpc.mock.calls[0][1];
+    expect(payload.p_item_id).toBeNull();
+    expect(payload.p_variants).toEqual([{ id: null, name: "Regular", price: 100, available: true }]);
+  });
+
+  it("inserts multiple new variants with null IDs", async () => {
+    await saveCatalogProduct({
+      ...existingProduct,
+      itemId: null,
+      photo: null,
+      variants: [
+        { id: null, label: "Regular", price: 100 },
+        { id: null, label: "Large", price: 120 },
+      ],
+      originalVariants: [],
+      optionGroups: [],
+      originalOptionGroups: [],
+    });
+
+    expect(supabaseMock.rpc.mock.calls[0][1].p_variants.map((variant) => variant.id)).toEqual([null, null]);
+  });
+
+  it("preserves existing variant UUIDs while adding a new variant", async () => {
+    await saveCatalogProduct({
+      ...existingProduct,
+      variants: [
+        { ...existingProduct.variants[0], price: 105 },
+        { id: null, label: "Large", price: 120 },
+      ],
+      originalVariants: [existingProduct.originalVariants[0]],
+    });
+
+    expect(supabaseMock.rpc.mock.calls[0][1].p_variants.map((variant) => variant.id)).toEqual([
+      existingProduct.variants[0].id,
+      null,
+    ]);
+  });
+
+  it("rejects a non-UUID ID that is not an existing variant", async () => {
+    await expect(saveCatalogProduct({
+      ...existingProduct,
+      variants: [{ id: "client-only-id", label: "Regular", price: 100 }],
+      originalVariants: [existingProduct.variants[0]],
+    })).rejects.toThrow("New variants must omit a database ID");
+    expect(supabaseMock.rpc).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid UUID on an existing variant", async () => {
+    await expect(saveCatalogProduct({
+      ...existingProduct,
+      variants: [{ id: "not-a-uuid", label: "Regular", price: 100 }],
+      originalVariants: [{ id: "not-a-uuid", label: "Regular", price: 100 }],
+    })).rejects.toThrow("Variant ID must be a valid UUID");
+    expect(supabaseMock.rpc).not.toHaveBeenCalled();
+  });
+
   it("rejects invalid identifiers and duplicate names before uploading or calling the RPC", async () => {
     await expect(saveCatalogProduct({
       ...existingProduct,

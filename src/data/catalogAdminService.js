@@ -105,7 +105,17 @@ function validateProduct(product, groups) {
   const variants = product.variants || [];
   if (!variants.length) throw new Error("At least one variant is required.");
   assertUnique(variants.map((variant) => variant.label), "Variant names");
-  assertUnique(variants.filter((variant) => variant.id).map((variant) => requireUuid(variant.id, "Variant ID")), "Variant IDs");
+  const originalVariants = product.originalVariants || (product.itemId ? variants : []);
+  const originalVariantIds = new Set(originalVariants.map((variant) => variant.id).filter(Boolean));
+  const existingVariantIds = variants
+    .map((variant) => variant.id)
+    .filter((id) => id !== null && id !== undefined && id !== "")
+    .map((id) => {
+      if (product.itemId == null) throw new Error("New variants must omit a database ID.");
+      if (!originalVariantIds.has(id)) throw new Error("New variants must omit a database ID.");
+      return requireUuid(id, "Variant ID");
+    });
+  assertUnique(existingVariantIds, "Variant IDs");
   variants.forEach((variant) => {
     if (!variant.label?.trim()) throw new Error("Variant names are required.");
     const regularPrice = requirePrice(variant.price, `Variant ${variant.label} price`);
@@ -142,9 +152,10 @@ function validateProduct(product, groups) {
 export async function saveCatalogProduct(product, { imageFile = null } = {}) {
   const itemId = product.itemId == null ? null : requireUuid(product.itemId, "Menu item ID");
   const groups = buildOptionGroups(product);
-  validateProduct({ ...product, itemId }, groups);
+  const originalVariants = product.originalVariants || (itemId ? product.variants || [] : []);
+  validateProduct({ ...product, itemId, originalVariants }, groups);
   const originalGroups = product.originalOptionGroups || product.optionGroups || [];
-  const variantIdsToArchive = (product.originalVariants || [])
+  const variantIdsToArchive = originalVariants
     .map((variant) => variant.id)
     .filter((id) => isUuid(id) && !(product.variants || []).some((variant) => variant.id === id));
   const activeOptionIds = groups.flatMap((group) => group.options.map((option) => option.id).filter(Boolean));
@@ -175,7 +186,7 @@ export async function saveCatalogProduct(product, { imageFile = null } = {}) {
     p_photo: photo,
     p_is_available: product.available !== false,
     p_variants: (product.variants || []).map((variant) => ({
-      id: isUuid(variant.id) && (product.originalVariants || []).some((original) => original.id === variant.id) ? variant.id : null,
+      id: originalVariants.some((original) => original.id === variant.id) ? variant.id : null,
       name: variant.label.trim(),
       price: Number(variant.price),
       available: variant.available !== false,
@@ -199,7 +210,7 @@ export async function saveCatalogProduct(product, { imageFile = null } = {}) {
   }
   if (PROMOTIONS_ENABLED) {
     const promotionPayload = (product.variants || []).map((variant) => ({
-      variantId: isUuid(variant.id) && (product.originalVariants || []).some((original) => original.id === variant.id)
+      variantId: originalVariants.some((original) => original.id === variant.id)
         ? variant.id
         : null,
       variantName: variant.label.trim(),

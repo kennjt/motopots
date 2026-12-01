@@ -19,7 +19,7 @@ const emptyProduct = {
   image: "",
   category: "",
   available: true,
-  variants: [{ id: "regular", label: "Regular", price: "", promoPrice: "" }],
+  variants: [{ id: null, label: "Regular", price: "", promoPrice: "" }],
   flavors: [],
   addOns: [],
 };
@@ -956,7 +956,7 @@ export default function AdminMenuCatalog({
                         ...current,
                         variants: [
                           ...current.variants,
-                          { id: crypto.randomUUID(), label: "", price: "", promoPrice: "" },
+                          { id: null, label: "", price: "", promoPrice: "" },
                         ],
                       }))
                     }
@@ -967,7 +967,7 @@ export default function AdminMenuCatalog({
                 </div>
                 {draft.variants.map((variant, index) => (
                   <div
-                    key={variant.id}
+                    key={variant.id || `new-${index}`}
                     className={`mb-2 grid gap-2 ${PROMOTIONS_ENABLED ? "grid-cols-[1fr_110px_110px_32px]" : "grid-cols-[1fr_120px_32px]"}`}
                   >
                     <input
