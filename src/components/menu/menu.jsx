@@ -30,13 +30,16 @@ function Menu({
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [selection, setSelection] = useState({ optionIds: [] });
   const categories = useMemo(
-    () => ["All", "Promos", ...catalogCategories.map((category) => category.name)],
+    () => [
+      ...new Set(["All", "Promos", ...catalogCategories.map((category) => category.name)]),
+    ],
     [catalogCategories],
   );
   const filteredItems = catalogItems.filter(
     (item) =>
       item.available !== false &&
-      (activeCategory === "All" || item.category === activeCategory) &&
+      (activeCategory === "All" ||
+        (activeCategory === "Promos" ? item.isPromo === true : item.category === activeCategory)) &&
       item.name.toLowerCase().includes(search.toLowerCase()),
   );
 
@@ -105,7 +108,12 @@ function Menu({
             {variant.label}
           </span>
           <span className="font-heading shrink-0 font-bold text-[#F5F5F5]">
-            {formatMoney(variant.price)}
+            <>
+              {variant.isPromo && (
+                <span className="mr-1 text-[#A1A1AA] line-through">{formatMoney(variant.regularPrice)}</span>
+              )}
+              {formatMoney(variant.price)}
+            </>
           </span>
         </div>
       ))}
@@ -222,7 +230,9 @@ function Menu({
         ) : (
           <div className="py-20 text-center">
             <h3 className="display-heading text-2xl text-[#F5F5F5]">
-              {catalogItems.length ? "No menu items found" : "No menu items are available"}
+              {catalogItems.length
+                ? `No menu items in ${activeCategory}`
+                : "No menu items are available"}
             </h3>
             <p className="mt-2 text-[#A1A1AA]">
               {catalogItems.length

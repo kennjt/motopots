@@ -17,7 +17,7 @@ const CATEGORY_FIELDS =
 const MENU_ITEM_FIELDS =
   "item_id, category_id, item_name, description, photo, prep_time, is_available";
 const VARIANT_FIELDS =
-  "variant_id, item_id, variant_name, price, is_available";
+  "variant_id, item_id, variant_name, price, promo_price, is_available";
 const OPTION_GROUP_FIELDS =
   "option_group_id, item_id, group_name, selection_type, is_required, min_selections, max_selections, sort_order";
 const OPTION_FIELDS =
@@ -117,29 +117,24 @@ async function readCatalogRows(client, { availableOnly = false, itemId } = {}) {
   const menuItems = await readQuery(menuQuery, "menu items");
   const itemIds = menuItems.map((item) => item.item_id).filter(Boolean);
 
+  // Categories are independent catalog records. Keep empty categories visible
+  // instead of restricting the query to IDs found on menu items.
+  const categoriesPromise = readQuery(
+    client.from("category").select(CATEGORY_FIELDS).order("sort_order", { ascending: true }),
+    "categories",
+  );
+
   if (!itemIds.length) {
-    const categories = await readQuery(
-      client.from("category").select(CATEGORY_FIELDS).order("sort_order", { ascending: true }),
-      "categories",
-    );
+    const categories = await categoriesPromise;
     return { categories, menuItems, variants: [], optionGroups: [], options: [] };
   }
-
-  const categoryIds = [...new Set(menuItems.map((item) => item.category_id).filter(Boolean))];
-  const categoryQuery = categoryIds.length
-    ? client
-        .from("category")
-        .select(CATEGORY_FIELDS)
-        .in("category_id", categoryIds)
-        .order("sort_order", { ascending: true })
-    : client.from("category").select(CATEGORY_FIELDS).order("sort_order", { ascending: true });
 
   let variantQuery = client.from("item_variant").select(VARIANT_FIELDS).in("item_id", itemIds);
   let groupQuery = client.from("option_group").select(OPTION_GROUP_FIELDS).in("item_id", itemIds);
   if (availableOnly) variantQuery = variantQuery.eq("is_available", true);
 
   const [categories, variants, optionGroups] = await Promise.all([
-    readQuery(categoryQuery, "categories"),
+    categoriesPromise,
     readQuery(variantQuery, "item variants"),
     readQuery(groupQuery, "option groups"),
   ]);
@@ -170,6 +165,10 @@ export function normalizeCatalog({ categories = [], menuItems = [], variants = [
       itemId: row.item_id,
       name: row.variant_name,
       label: row.variant_name,
+      regularPrice: Number(row.price),
+      promoPrice: row.promo_price == null ? null : Number(row.promo_price),
+      isPromo: row.promo_price != null,
+      price: row.promo_price == null ? Number(row.price) : Number(row.promo_price),
       available: row.is_available,
     });
     variantsByItemId.set(row.item_id, rows);
@@ -210,6 +209,7 @@ export function normalizeCatalog({ categories = [], menuItems = [], variants = [
     const itemOptions = (groupsByItemId.get(row.item_id) || []).filter(
       (group) => !availableOnly || group.options.length > 0,
     );
+    const itemVariants = variantsByItemId.get(row.item_id) || [];
     const imageResolution = resolveImage(row.item_id, row.photo, row.item_name);
     imageByItemId[row.item_id] = imageResolution.image;
     return {
@@ -226,7 +226,8 @@ export function normalizeCatalog({ categories = [], menuItems = [], variants = [
       photo: row.photo,
       prepTime: row.prep_time,
       available: row.is_available,
-      variants: variantsByItemId.get(row.item_id) || [],
+      variants: itemVariants,
+      isPromo: itemVariants.some((variant) => variant.isPromo),
       optionGroups: itemOptions,
       options: itemOptions.flatMap((group) => group.options),
       addOns: itemOptions.flatMap((group) => group.options),
@@ -339,6 +340,9 @@ export function makeCatalogCartItem(product, selection = {}) {
     notes,
     quantity: 1,
     basePrice,
+    regularBasePrice: Number(variant.regularPrice ?? variant.price ?? 0),
+    promotionalBasePrice: variant.promoPrice,
+    promotionApplied: variant.isPromo === true,
     addOnTotal,
     finalUnitPrice,
     price: finalUnitPrice,

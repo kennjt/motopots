@@ -5,6 +5,10 @@ const migration = fs.readFileSync(
   new URL("../../supabase/migrations/20261201000002_menu_catalog_storage_and_grants.sql", import.meta.url),
   "utf8",
 );
+const promoMigration = fs.readFileSync(
+  new URL("../../supabase/migrations/20261201000003_promotional_catalog_pricing.sql", import.meta.url),
+  "utf8",
+);
 
 it("keeps catalog writes Owner-only and transactional", () => {
   expect(migration).toContain("create or replace function public.save_menu_catalog_item");
@@ -83,4 +87,15 @@ it("declares the RPC validation contract before the first catalog write", () => 
     expect(markerPosition, marker).toBeGreaterThan(validationStart);
     expect(markerPosition, marker).toBeLessThan(firstMenuWrite);
   });
+});
+
+it("defines database-backed promotional pricing without duplicating menu items", () => {
+  expect(promoMigration).toContain("add column if not exists promo_price numeric");
+  expect(promoMigration).toContain("item_variant_promo_price_check");
+  expect(promoMigration).toContain("create or replace function public.set_menu_item_promotions");
+  expect(promoMigration).toContain("security invoker");
+  expect(promoMigration).toContain("if not public.is_owner() then");
+  expect(promoMigration).toContain("promo_price > 0 and promo_price < price");
+  expect(promoMigration).toContain("coalesce(v.promo_price, v.price)");
+  expect(promoMigration).not.toContain("insert into public.menu_item");
 });

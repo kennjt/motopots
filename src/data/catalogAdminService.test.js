@@ -16,7 +16,7 @@ const { supabaseMock, storageMock } = vi.hoisted(() => ({
 vi.mock("../utils/supabase", () => ({ supabase: supabaseMock }));
 vi.mock("./catalogService", () => ({ loadCatalogForStaff: vi.fn() }));
 
-const { saveCatalogProduct } = await import("./catalogAdminService");
+const { createCatalogCategory, isDuplicateCategoryError, saveCatalogProduct } = await import("./catalogAdminService");
 
 function queryChain(result = { data: null, error: null, count: 0 }) {
   const chain = {};
@@ -51,14 +51,25 @@ beforeEach(() => {
 });
 
 describe("catalog administration persistence", () => {
+  it("normalizes duplicate category conflicts without creating another record", async () => {
+    expect(isDuplicateCategoryError({ code: "23505", message: 'duplicate key value violates unique constraint "category_category_name_key"' })).toBe(true);
+    supabaseMock.from.mockReturnValue(queryChain({ data: null, error: { code: "23505", message: "duplicate key value violates unique constraint category_category_name_key" } }));
+
+    await expect(createCatalogCategory("Puto Bumbong")).rejects.toThrow(
+      "A category with that name already exists.",
+    );
+    expect(supabaseMock.from).toHaveBeenCalledWith("category");
+  });
+
   it("sends one atomic RPC payload and archives removed children", async () => {
     await saveCatalogProduct(existingProduct);
 
-    expect(supabaseMock.rpc).toHaveBeenCalledTimes(1);
+    expect(supabaseMock.rpc).toHaveBeenCalledTimes(2);
     const payload = supabaseMock.rpc.mock.calls[0][1];
     expect(payload.p_item_id).toBe(existingProduct.itemId);
     expect(payload.p_variant_ids_to_archive).toEqual([existingProduct.originalVariants[1].id]);
     expect(payload.p_option_ids_to_archive).toEqual([]);
+    expect(supabaseMock.rpc.mock.calls[1][0]).toBe("set_menu_item_promotions");
   });
 
   it("cleans up a newly uploaded image when the atomic save is rejected", async () => {
@@ -121,6 +132,14 @@ describe("catalog administration persistence", () => {
     })).rejects.toThrow("Variant names contains duplicates");
     expect(supabaseMock.rpc).not.toHaveBeenCalled();
     expect(storageMock.upload).not.toHaveBeenCalled();
+  });
+
+  it("rejects a promotional price that is not below the regular price", async () => {
+    await expect(saveCatalogProduct({
+      ...existingProduct,
+      variants: [{ ...existingProduct.variants[0], promoPrice: 100 }],
+    })).rejects.toThrow("Promotional price");
+    expect(supabaseMock.rpc).not.toHaveBeenCalled();
   });
 
   it("surfaces an RPC rejection for an invalid child without hiding the transaction failure", async () => {

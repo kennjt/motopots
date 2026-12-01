@@ -12,6 +12,24 @@ vi.mock("../utils/supabase", () => ({ supabase: {} }));
 import { normalizeCatalog } from "./catalogService";
 
 describe("normalizeCatalog image associations", () => {
+  it("keeps categories with null descriptions and no products", () => {
+    const catalog = normalizeCatalog({
+      categories: [
+        { category_id: "cat-empty", category_name: "Puto Bumbong", description: null, sort_order: 0 },
+      ],
+      menuItems: [],
+    });
+
+    expect(catalog.categories).toEqual([
+      expect.objectContaining({
+        id: "cat-empty",
+        name: "Puto Bumbong",
+        description: null,
+        sortOrder: 0,
+      }),
+    ]);
+  });
+
   it("maps all confirmed production UUIDs to the correct bundled images when photos are null", () => {
     const products = [
       ["20000000-0000-4000-8000-000000000002", "Bacolod Chicken Inasal Platter", "inasalplatter"],

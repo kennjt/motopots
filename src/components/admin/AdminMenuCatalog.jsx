@@ -18,7 +18,7 @@ const emptyProduct = {
   image: "",
   category: "",
   available: true,
-  variants: [{ id: "regular", label: "Regular", price: "" }],
+  variants: [{ id: "regular", label: "Regular", price: "", promoPrice: "" }],
   flavors: [],
   addOns: [],
 };
@@ -133,7 +133,8 @@ export default function AdminMenuCatalog({
       available: product.available !== false,
       variants: product.variants.map((variant) => ({
         ...variant,
-        price: String(variant.price),
+        price: String(variant.regularPrice ?? variant.price),
+        promoPrice: variant.promoPrice == null ? "" : String(variant.promoPrice),
       })),
       originalVariants: product.variants,
       originalOptionGroups: (product.optionGroups || []).map((group) => ({
@@ -330,7 +331,12 @@ export default function AdminMenuCatalog({
       await refreshCatalog();
       showSuccess("Category added successfully");
     } catch (error) {
-      showError("Category update failed", error.message);
+      if (error.message === "A category with that name already exists.") {
+        await refreshCatalog();
+        showError("Category already exists", "The existing category is now visible in the catalog.");
+      } else {
+        showError("Category update failed", error.message);
+      }
     }
   };
 
@@ -949,7 +955,7 @@ export default function AdminMenuCatalog({
                         ...current,
                         variants: [
                           ...current.variants,
-                          { id: crypto.randomUUID(), label: "", price: "" },
+                          { id: crypto.randomUUID(), label: "", price: "", promoPrice: "" },
                         ],
                       }))
                     }
@@ -961,7 +967,7 @@ export default function AdminMenuCatalog({
                 {draft.variants.map((variant, index) => (
                   <div
                     key={variant.id}
-                    className="mb-2 grid grid-cols-[1fr_120px_32px] gap-2"
+                    className="mb-2 grid grid-cols-[1fr_110px_110px_32px] gap-2"
                   >
                     <input
                       value={variant.label}
@@ -981,6 +987,18 @@ export default function AdminMenuCatalog({
                       }
                       placeholder="Price"
                       className="rounded-lg border border-white/10 bg-[#22222B] px-3 py-2 text-sm text-white"
+                    />
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={variant.promoPrice ?? ""}
+                      onChange={(event) =>
+                        updateVariant(index, "promoPrice", event.target.value)
+                      }
+                      placeholder="Promo price"
+                      aria-label={`Promotional price for ${variant.label || "variant"}`}
+                      className="rounded-lg border border-[#E63946]/30 bg-[#22222B] px-3 py-2 text-sm text-white"
                     />
                     <button
                       type="button"
