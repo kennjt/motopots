@@ -716,6 +716,9 @@ function Checkout({
                   )}
                   <p className="mt-1 text-xs text-[#A1A1AA]">
                     {item.quantity} ×{" "}
+                    {item.promotionApplied === true && (item.regularUnitPrice ?? 0) > (item.finalUnitPrice ?? item.price ?? 0) && (
+                      <span className="mr-1 line-through">{formatMoney(item.regularUnitPrice)}</span>
+                    )}
                     {formatMoney(item.finalUnitPrice ?? item.price)}
                   </p>
                 </div>

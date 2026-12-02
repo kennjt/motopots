@@ -208,7 +208,6 @@ function CustomerDashboard() {
   const confirmationOpen = activeSection === "confirmation" && Boolean(confirmationOrder);
   const [storeStatus, setStoreStatus] = useState("closed");
   const closedPopupShownRef = useRef(false);
-  const [nextOpening, setNextOpening] = useState("");
   const [catalogItems, setCatalogItems] = useState([]);
   const [catalogCategories, setCatalogCategories] = useState([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -321,9 +320,6 @@ function CustomerDashboard() {
                     day: "numeric",
                   }).format(nextOpeningInfo.date);
           openingLabel = `${dateLabel} (${nextOpeningInfo.dayName}) at ${formatTime(nextOpeningInfo.opening)}`;
-          setNextOpening(openingLabel);
-        } else {
-          setNextOpening("");
         }
 
         if (!closedPopupShownRef.current) {
@@ -335,8 +331,6 @@ function CustomerDashboard() {
               : "We're currently closed. Please check back for our next operating schedule.",
           );
         }
-      } else {
-        setNextOpening("");
       }
     };
     syncStoreStatus();

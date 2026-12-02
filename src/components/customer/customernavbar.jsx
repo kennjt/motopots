@@ -252,6 +252,11 @@ function CustomerNavbar({
                                 )}
                               </div>
                               <span className="font-heading shrink-0 text-sm font-bold text-[#E63946]">
+                                {item.promotionApplied === true && (item.regularUnitPrice ?? 0) > (item.finalUnitPrice ?? item.price ?? 0) && (
+                                  <span className="mr-1 text-xs text-[#A1A1AA] line-through">
+                                    {formatMoney(item.regularUnitPrice * item.quantity)}
+                                  </span>
+                                )}
                                 {formatMoney(
                                   (item.finalUnitPrice ?? item.price) *
                                     item.quantity,

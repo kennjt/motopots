@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { KeyRound, LoaderCircle, Pencil, UserRound } from "lucide-react";
+import { KeyRound, LoaderCircle, Pencil } from "lucide-react";
 import { supabase } from "../../utils/supabase";
 import { useEmployeeAuth } from "../../auth/employeeAuthContext";
 import { getCustomerPasswordError } from "../../utils/customerPassword";

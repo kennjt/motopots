@@ -17,10 +17,7 @@ function Reveal({ children, className = "", delay = 0, scale = false }) {
 
   useEffect(() => {
     if (!elementRef.current) return undefined;
-    if (reducedMotion) {
-      setVisible(true);
-      return undefined;
-    }
+    if (reducedMotion) return undefined;
 
     const observer = new IntersectionObserver(
       ([entry]) => setVisible(entry.isIntersecting),
@@ -34,7 +31,7 @@ function Reveal({ children, className = "", delay = 0, scale = false }) {
   return (
     <div
       ref={elementRef}
-      className={`mp-reveal ${scale ? "mp-reveal-scale" : ""} ${visible ? "mp-reveal-visible" : ""} ${className}`}
+      className={`mp-reveal ${scale ? "mp-reveal-scale" : ""} ${visible || reducedMotion ? "mp-reveal-visible" : ""} ${className}`}
       style={{ "--mp-reveal-delay": `${delay}ms` }}
     >
       {children}

@@ -5,9 +5,11 @@ import {
   archiveCatalogProduct,
   createCatalogCategory,
   deleteCatalogCategory,
+  getPromotionEditorState,
   refreshStaffCatalog,
   saveCatalogCategory,
   saveCatalogProduct,
+  toCatalogEditorVariants,
 } from "../../data/catalogAdminService";
 import { PROMOTIONS_ENABLED } from "../../data/catalogService";
 import { ImageWithSkeleton } from "../common/Skeleton";
@@ -27,9 +29,10 @@ const emptyProduct = {
 export default function AdminMenuCatalog({
   view = "catalog",
   showHeading = true,
+  promotionsEnabled = PROMOTIONS_ENABLED,
 }) {
   const { role } = useEmployeeAuth();
-  const canManage = role === "owner";
+  const { canManage, showControls } = getPromotionEditorState(role, promotionsEnabled);
   const [items, setItems] = useState([]);
   const [categoryList, setCategoryList] = useState([]);
   const [categoryRecords, setCategoryRecords] = useState([]);
@@ -132,11 +135,7 @@ export default function AdminMenuCatalog({
     setDraft({
       ...product,
       available: product.available !== false,
-      variants: product.variants.map((variant) => ({
-        ...variant,
-        price: String(variant.regularPrice ?? variant.price),
-        promoPrice: variant.promoPrice == null ? "" : String(variant.promoPrice),
-      })),
+      variants: toCatalogEditorVariants(product.variants),
       originalVariants: product.variants,
       originalOptionGroups: (product.optionGroups || []).map((group) => ({
         ...group,
@@ -267,7 +266,10 @@ export default function AdminMenuCatalog({
       addOns: addOns.length ? addOns : undefined,
     };
     try {
-      await saveCatalogProduct(product, { imageFile: imageSelection?.file || null });
+      await saveCatalogProduct(product, {
+        imageFile: imageSelection?.file || null,
+        promotionsEnabled,
+      });
       await refreshCatalog();
       setEditorOpen(false);
       showSuccess(editingId ? "Product updated successfully!" : "Product added successfully!");
@@ -968,7 +970,7 @@ export default function AdminMenuCatalog({
                 {draft.variants.map((variant, index) => (
                   <div
                     key={variant.id || `new-${index}`}
-                    className={`mb-2 grid gap-2 ${PROMOTIONS_ENABLED ? "grid-cols-[1fr_110px_110px_32px]" : "grid-cols-[1fr_120px_32px]"}`}
+                    className={`mb-2 grid gap-2 ${showControls ? "grid-cols-[1fr_110px_110px_32px]" : "grid-cols-[1fr_120px_32px]"}`}
                   >
                     <input
                       value={variant.label}
@@ -987,9 +989,10 @@ export default function AdminMenuCatalog({
                         updateVariant(index, "price", event.target.value)
                       }
                       placeholder="Price"
+                      aria-label={`Regular price for ${variant.label || "variant"}`}
                       className="rounded-lg border border-white/10 bg-[#22222B] px-3 py-2 text-sm text-white"
                     />
-                    {PROMOTIONS_ENABLED && <input
+                    {showControls && <input
                       type="number"
                       min="0.01"
                       step="0.01"

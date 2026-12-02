@@ -14,17 +14,29 @@ import { supabase } from "../utils/supabase";
 
 const CATEGORY_FIELDS =
   "category_id, category_name, description, sort_order";
-export const PROMOTIONS_ENABLED = false;
+export const PROMOTIONS_ENABLED = true;
 const MENU_ITEM_FIELDS =
   "item_id, category_id, item_name, description, photo, prep_time, is_available";
 const VARIANT_FIELDS =
-  PROMOTIONS_ENABLED
-    ? "variant_id, item_id, variant_name, price, promo_price, is_available"
-    : "variant_id, item_id, variant_name, price, is_available";
+  "variant_id, item_id, variant_name, price, promo_price, is_available";
 const OPTION_GROUP_FIELDS =
   "option_group_id, item_id, group_name, selection_type, is_required, min_selections, max_selections, sort_order";
 const OPTION_FIELDS =
   "option_id, option_group_id, option_name, extra_price, is_available, sort_order";
+
+export function getVariantPricing(variant = {}, promotionsEnabled = PROMOTIONS_ENABLED) {
+  const regularPrice = Number(variant.regularPrice ?? variant.price ?? 0);
+  const candidatePromoPrice = promotionsEnabled && variant.promoPrice != null
+    ? Number(variant.promoPrice)
+    : null;
+  const isPromo = Number.isFinite(candidatePromoPrice) && candidatePromoPrice > 0 && candidatePromoPrice < regularPrice;
+  return {
+    regularPrice,
+    promoPrice: isPromo ? candidatePromoPrice : null,
+    isPromo,
+    price: isPromo ? candidatePromoPrice : regularPrice,
+  };
+}
 
 export const BUNDLED_IMAGE_BY_LEGACY_PRODUCT_ID = Object.freeze({
   inasal,
@@ -153,7 +165,7 @@ async function readCatalogRows(client, { availableOnly = false, itemId } = {}) {
   return { categories, menuItems, variants, optionGroups, options };
 }
 
-export function normalizeCatalog({ categories = [], menuItems = [], variants = [], optionGroups = [], options = [] }, { availableOnly = false } = {}) {
+export function normalizeCatalog({ categories = [], menuItems = [], variants = [], optionGroups = [], options = [] }, { availableOnly = false, promotionsEnabled = PROMOTIONS_ENABLED } = {}) {
   const categoriesById = new Map(categories.map((row) => [row.category_id, row]));
   const variantsByItemId = new Map();
   const groupsByItemId = new Map();
@@ -162,16 +174,20 @@ export function normalizeCatalog({ categories = [], menuItems = [], variants = [
 
   variants.forEach((row) => {
     const rows = variantsByItemId.get(row.item_id) || [];
+    const pricing = getVariantPricing({
+      regularPrice: row.price,
+      promoPrice: row.promo_price,
+    }, promotionsEnabled);
     rows.push({
       ...row,
       id: row.variant_id,
       itemId: row.item_id,
       name: row.variant_name,
       label: row.variant_name,
-      regularPrice: Number(row.price),
-      promoPrice: PROMOTIONS_ENABLED && row.promo_price != null ? Number(row.promo_price) : null,
-      isPromo: PROMOTIONS_ENABLED && row.promo_price != null,
-      price: Number(row.price),
+      regularPrice: pricing.regularPrice,
+      promoPrice: pricing.promoPrice,
+      isPromo: pricing.isPromo,
+      price: pricing.price,
       available: row.is_available,
     });
     variantsByItemId.set(row.item_id, rows);
@@ -230,7 +246,7 @@ export function normalizeCatalog({ categories = [], menuItems = [], variants = [
       prepTime: row.prep_time,
       available: row.is_available,
       variants: itemVariants,
-      isPromo: PROMOTIONS_ENABLED && itemVariants.some((variant) => variant.isPromo),
+      isPromo: promotionsEnabled && itemVariants.some((variant) => variant.isPromo),
       optionGroups: itemOptions,
       options: itemOptions.flatMap((group) => group.options),
       addOns: itemOptions.flatMap((group) => group.options),
@@ -298,7 +314,7 @@ export function getCatalogSelectionError(product, selection = {}) {
   return null;
 }
 
-export function makeCatalogCartItem(product, selection = {}) {
+export function makeCatalogCartItem(product, selection = {}, { promotionsEnabled = PROMOTIONS_ENABLED } = {}) {
   const error = getCatalogSelectionError(product, selection);
   if (error) throw new Error(error);
 
@@ -307,11 +323,14 @@ export function makeCatalogCartItem(product, selection = {}) {
   const selectedOptions = (product.optionGroups || [])
     .flatMap((group) => group.options || [])
     .filter((option) => selectedOptionIds.includes(option.id));
-  const basePrice = Number(variant.price || 0);
+  const pricing = getVariantPricing(variant, promotionsEnabled);
+  const basePrice = pricing.price;
   const addOnTotal = selectedOptions.reduce(
     (sum, option) => sum + Number(option.price ?? option.extra_price ?? 0),
     0,
   );
+  const regularBasePrice = pricing.regularPrice;
+  const regularUnitPrice = regularBasePrice + addOnTotal;
   const finalUnitPrice = basePrice + addOnTotal;
   const notes = selection.notes?.trim() || "";
   const details = [
@@ -343,9 +362,10 @@ export function makeCatalogCartItem(product, selection = {}) {
     notes,
     quantity: 1,
     basePrice,
-    regularBasePrice: Number(variant.regularPrice ?? variant.price ?? 0),
-    promotionalBasePrice: PROMOTIONS_ENABLED ? variant.promoPrice : null,
-    promotionApplied: PROMOTIONS_ENABLED && variant.isPromo === true,
+    regularBasePrice,
+    promotionalBasePrice: pricing.promoPrice,
+    promotionApplied: pricing.isPromo,
+    regularUnitPrice,
     addOnTotal,
     finalUnitPrice,
     price: finalUnitPrice,

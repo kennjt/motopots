@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeCatalogCartItem, normalizeCatalog } from "./catalogService";
+import { getVariantPricing, makeCatalogCartItem, normalizeCatalog } from "./catalogService";
 
 const itemId = "20000000-0000-4000-8000-000000000001";
 const variantId = "21000000-0000-4000-8000-000000000001";
@@ -12,9 +12,14 @@ function rows(promoPrice = null) {
   };
 }
 
-describe("deferred promotional catalog pricing", () => {
+describe("promotional catalog pricing", () => {
+  it("keeps the promo column in the catalog row shape while the feature is disabled", () => {
+    const catalog = normalizeCatalog(rows(80), { promotionsEnabled: false });
+    expect(catalog.items[0].variants[0]).toHaveProperty("promo_price", 80);
+  });
+
   it("ignores unavailable promotional columns while the feature is disabled", () => {
-    const catalog = normalizeCatalog(rows(80));
+    const catalog = normalizeCatalog(rows(80), { promotionsEnabled: false });
     expect(catalog.items).toHaveLength(1);
     expect(catalog.items[0]).toMatchObject({ category: "Meals", isPromo: false });
     expect(catalog.items[0].variants[0]).toMatchObject({ price: 100, regularPrice: 100, promoPrice: null });
@@ -26,15 +31,39 @@ describe("deferred promotional catalog pricing", () => {
     expect(catalog.items[0].variants[0].price).toBe(100);
   });
 
-  it("uses the regular price in the cart while promotions are disabled", () => {
-    const product = normalizeCatalog(rows(80)).items[0];
-    const cartItem = makeCatalogCartItem(product, { variantId });
-    expect(cartItem).toMatchObject({
-      basePrice: 100,
-      regularBasePrice: 100,
-      promotionalBasePrice: null,
-      promotionApplied: false,
-      finalUnitPrice: 100,
+  it("keeps a promoted product in its original category while marking it for Promos", () => {
+    const catalog = normalizeCatalog(rows(80), { promotionsEnabled: true });
+    expect(catalog.items).toHaveLength(1);
+    expect(catalog.items[0]).toMatchObject({ category: "Meals", isPromo: true });
+    expect(catalog.items[0].variants[0]).toMatchObject({
+      regularPrice: 100,
+      promoPrice: 80,
+      price: 80,
+      isPromo: true,
     });
+  });
+
+  it("restores regular pricing when a promotion is disabled", () => {
+    expect(getVariantPricing({ regularPrice: 100, promoPrice: 80 }, false)).toEqual({
+      regularPrice: 100,
+      promoPrice: null,
+      isPromo: false,
+      price: 100,
+    });
+  });
+
+  it("uses the effective promotional price and preserves the regular comparison price in the cart", () => {
+    const product = normalizeCatalog(rows(80), { promotionsEnabled: false }).items[0];
+    const promotedProduct = normalizeCatalog(rows(80), { promotionsEnabled: true }).items[0];
+    const cartItem = makeCatalogCartItem(promotedProduct, { variantId }, { promotionsEnabled: true });
+    expect(cartItem).toMatchObject({
+      basePrice: 80,
+      regularBasePrice: 100,
+      promotionalBasePrice: 80,
+      promotionApplied: true,
+      regularUnitPrice: 100,
+      finalUnitPrice: 80,
+    });
+    expect(product.variants[0].price).toBe(100);
   });
 });

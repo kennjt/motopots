@@ -19,7 +19,16 @@ vi.mock("./catalogService", () => ({
   PROMOTIONS_ENABLED: false,
 }));
 
-const { createCatalogCategory, isDuplicateCategoryError, saveCatalogProduct } = await import("./catalogAdminService");
+const {
+  buildPromotionPayload,
+  canManagePromotions,
+  createCatalogCategory,
+  getPromotionEditorState,
+  isDuplicateCategoryError,
+  saveCatalogProduct,
+  toCatalogEditorVariants,
+  validatePromotionalPrice,
+} = await import("./catalogAdminService");
 
 function queryChain(result = { data: null, error: null, count: 0 }) {
   const chain = {};
@@ -54,6 +63,47 @@ beforeEach(() => {
 });
 
 describe("catalog administration persistence", () => {
+  it("loads existing promotional prices into the editor and clears disabled prices", () => {
+    expect(toCatalogEditorVariants([
+      { id: "variant-1", label: "Regular", regularPrice: 100, promoPrice: 80 },
+      { id: "variant-2", label: "Large", price: 120, promoPrice: null },
+    ])).toEqual([
+      { id: "variant-1", label: "Regular", regularPrice: 100, promoPrice: "80", price: "100" },
+      { id: "variant-2", label: "Large", price: "120", promoPrice: "" },
+    ]);
+  });
+
+  it("allows promotion controls only for Owners", async () => {
+    expect(canManagePromotions("owner")).toBe(true);
+    expect(canManagePromotions("staff")).toBe(false);
+    expect(canManagePromotions("customer")).toBe(false);
+  });
+
+  it("shows isolated promotion controls only for an Owner when enabled", () => {
+    expect(getPromotionEditorState("owner", true)).toEqual({ canManage: true, showControls: true });
+    expect(getPromotionEditorState("staff", true)).toEqual({ canManage: false, showControls: false });
+    expect(getPromotionEditorState("owner", false)).toEqual({ canManage: true, showControls: false });
+  });
+
+  it("validates enabled promotional prices against the regular price", () => {
+    expect(validatePromotionalPrice(80, 100)).toBe(80);
+    expect(validatePromotionalPrice(null, 100)).toBeNull();
+    expect(() => validatePromotionalPrice(0, 100)).toThrow("greater than zero and lower than the regular price");
+    expect(() => validatePromotionalPrice(100, 100)).toThrow("greater than zero and lower than the regular price");
+  });
+
+  it("builds owner promotion updates with per-variant enable and disable values", () => {
+    expect(buildPromotionPayload({
+      variants: [
+        { id: existingProduct.variants[0].id, label: "Regular", promoPrice: 80 },
+        { id: existingProduct.originalVariants[1].id, label: "Large", promoPrice: "" },
+      ],
+    }, existingProduct.originalVariants)).toEqual([
+      { variantId: existingProduct.variants[0].id, variantName: "Regular", promoPrice: 80 },
+      { variantId: existingProduct.originalVariants[1].id, variantName: "Large", promoPrice: null },
+    ]);
+  });
+
   it("normalizes duplicate category conflicts without creating another record", async () => {
     expect(isDuplicateCategoryError({ code: "23505", message: 'duplicate key value violates unique constraint "category_category_name_key"' })).toBe(true);
     supabaseMock.from.mockReturnValue(queryChain({ data: null, error: { code: "23505", message: "duplicate key value violates unique constraint category_category_name_key" } }));
@@ -212,6 +262,51 @@ describe("catalog administration persistence", () => {
       variants: [{ ...existingProduct.variants[0], promoPrice: 100 }],
     })).resolves.toMatchObject({ itemId: existingProduct.itemId });
     expect(supabaseMock.rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves enabled and disabled variant promotions through the owner RPC", async () => {
+    supabaseMock.rpc
+      .mockResolvedValueOnce({ data: existingProduct.itemId, error: null })
+      .mockResolvedValueOnce({ data: null, error: null });
+
+    await saveCatalogProduct({
+      ...existingProduct,
+      variants: [
+        { ...existingProduct.variants[0], promoPrice: 80 },
+        { ...existingProduct.originalVariants[1], promoPrice: "" },
+      ],
+    }, { promotionsEnabled: true });
+
+    expect(supabaseMock.rpc).toHaveBeenCalledTimes(2);
+    expect(supabaseMock.rpc.mock.calls[1]).toEqual([
+      "set_menu_item_promotions",
+      {
+        p_item_id: existingProduct.itemId,
+        p_variants: [
+          { variantId: existingProduct.variants[0].id, variantName: "Regular", promoPrice: 80 },
+          { variantId: existingProduct.originalVariants[1].id, variantName: "Large", promoPrice: null },
+        ],
+      },
+    ]);
+  });
+
+  it("rejects invalid promotional pricing before any RPC call", async () => {
+    await expect(saveCatalogProduct({
+      ...existingProduct,
+      variants: [{ ...existingProduct.variants[0], promoPrice: 100 }],
+    }, { promotionsEnabled: true })).rejects.toThrow("greater than zero and lower than the regular price");
+    expect(supabaseMock.rpc).not.toHaveBeenCalled();
+  });
+
+  it("surfaces promotion RPC failures without reporting success", async () => {
+    supabaseMock.rpc
+      .mockResolvedValueOnce({ data: existingProduct.itemId, error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: "Promotion RPC failed" } });
+
+    await expect(saveCatalogProduct({
+      ...existingProduct,
+      variants: [{ ...existingProduct.variants[0], promoPrice: 80 }],
+    }, { promotionsEnabled: true })).rejects.toThrow("Unable to save promotional prices: Promotion RPC failed");
   });
 
   it("surfaces an RPC rejection for an invalid child without hiding the transaction failure", async () => {

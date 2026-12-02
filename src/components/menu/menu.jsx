@@ -95,6 +95,20 @@ function Menu({
     ? getCatalogSelectionError(selectedProduct, selection)
     : null;
   const canAdd = Boolean(selectedProduct && !selectionError);
+  const selectedAddOnTotal = (selection.optionIds || []).reduce((sum, optionId) => {
+    const option = (selectedProduct?.options || []).find((entry) => entry.id === optionId);
+    return sum + Number(option?.price || 0);
+  }, 0);
+
+  const priceDisplay = (variant) => (
+    <span className="font-heading shrink-0 font-bold text-[#F5F5F5]">
+      {PROMOTIONS_ENABLED && variant.isPromo && (
+        <span className="mr-1 text-[#A1A1AA] line-through">{formatMoney(variant.regularPrice)}</span>
+      )}
+      {formatMoney(variant.price)}
+    </span>
+  );
+
   const submit = () => {
     if (!canAdd) return;
     onAddToCart(makeCatalogCartItem(selectedProduct, selection));
@@ -114,14 +128,7 @@ function Menu({
             {variant.flavor ? `${variant.flavor} · ` : ""}
             {variant.label}
           </span>
-          <span className="font-heading shrink-0 font-bold text-[#F5F5F5]">
-            <>
-              {PROMOTIONS_ENABLED && variant.isPromo && (
-                <span className="mr-1 text-[#A1A1AA] line-through">{formatMoney(variant.regularPrice)}</span>
-              )}
-              {formatMoney(variant.price)}
-            </>
-          </span>
+          {priceDisplay(variant)}
         </div>
       ))}
     </div>
@@ -310,11 +317,7 @@ function Menu({
                         className={`rounded-lg border px-3 py-2 text-left text-sm ${selection.variantId === option.id ? "border-[#E63946] bg-[#E63946]/20 text-white" : "border-white/10 bg-[#22222B] text-[#A1A1AA]"}`}
                       >
                         {option.label}
-                        {(
-                          <span className="font-heading float-right font-bold">
-                            {formatMoney(option.price)}
-                          </span>
-                        )}
+                        <span className="float-right">{priceDisplay(option)}</span>
                       </button>
                     );
                   })}
@@ -380,15 +383,12 @@ function Menu({
             <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-4">
               <span className="font-bold text-[#A1A1AA]">Unit total</span>
               <span className="font-heading text-2xl font-bold text-[#E63946]">
-                {formatMoney(
-                  (currentVariant?.price || 0) +
-                    (selection.optionIds || []).reduce((sum, optionId) => {
-                      const option = (selectedProduct?.options || []).find(
-                        (entry) => entry.id === optionId,
-                      );
-                      return sum + Number(option?.price || 0);
-                    }, 0),
+                {PROMOTIONS_ENABLED && currentVariant?.isPromo && (
+                  <span className="mr-2 text-base text-[#A1A1AA] line-through">
+                    {formatMoney((currentVariant.regularPrice || 0) + selectedAddOnTotal)}
+                  </span>
                 )}
+                {formatMoney((currentVariant?.price || 0) + selectedAddOnTotal)}
               </span>
             </div>
             <button

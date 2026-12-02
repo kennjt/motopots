@@ -41,6 +41,8 @@ export default function CustomerCartPage({
           <div className="space-y-3">
             {cartItems.map((item) => {
               const unitPrice = item.finalUnitPrice ?? item.price ?? 0;
+              const regularUnitPrice = item.regularUnitPrice ?? unitPrice;
+              const hasPromotion = item.promotionApplied === true && regularUnitPrice > unitPrice;
               return (
                 <article key={item.id} className="rounded-2xl border border-white/[0.08] bg-[#15151C] p-3 sm:p-4">
                   <div className="flex gap-3 sm:gap-4">
@@ -76,6 +78,7 @@ export default function CustomerCartPage({
                           </button>
                         </div>
                         <div className="text-right">
+                          {hasPromotion && <p className="m-0 text-xs text-[#A1A1AA] line-through">{formatMoney(regularUnitPrice)} each</p>}
                           <p className="m-0 text-xs text-[#A1A1AA]">{formatMoney(unitPrice)} each</p>
                           <p className="m-0 mt-0.5 text-sm font-extrabold text-[#FF727D]">{formatMoney(unitPrice * item.quantity)}</p>
                         </div>

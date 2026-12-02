@@ -97,7 +97,45 @@ function buildOptionGroups(product) {
   return groups;
 }
 
-function validateProduct(product, groups) {
+export function buildPromotionPayload(product, originalVariants = product.originalVariants || []) {
+  return (product.variants || []).map((variant) => ({
+    variantId: originalVariants.some((original) => original.id === variant.id)
+      ? variant.id
+      : null,
+    variantName: variant.label.trim(),
+    promoPrice: variant.promoPrice === "" || variant.promoPrice == null ? null : Number(variant.promoPrice),
+  }));
+}
+
+export function canManagePromotions(role) {
+  return role === "owner";
+}
+
+export function getPromotionEditorState(role, promotionsEnabled = PROMOTIONS_ENABLED) {
+  return {
+    canManage: canManagePromotions(role),
+    showControls: promotionsEnabled && canManagePromotions(role),
+  };
+}
+
+export function toCatalogEditorVariants(variants = []) {
+  return variants.map((variant) => ({
+    ...variant,
+    price: String(variant.regularPrice ?? variant.price),
+    promoPrice: variant.promoPrice == null ? "" : String(variant.promoPrice),
+  }));
+}
+
+export function validatePromotionalPrice(value, regularPrice, label = "Promotional price") {
+  if (value === null || value === undefined || value === "") return null;
+  const promoPrice = Number(value);
+  if (!Number.isFinite(promoPrice) || promoPrice <= 0 || promoPrice >= Number(regularPrice)) {
+    throw new Error(`${label} must be greater than zero and lower than the regular price.`);
+  }
+  return promoPrice;
+}
+
+function validateProduct(product, groups, promotionsEnabled = PROMOTIONS_ENABLED) {
   if (!product || !product.name?.trim()) throw new Error("A menu item name is required.");
   requireUuid(product.categoryId, "Category ID");
   if (product.itemId != null) requireUuid(product.itemId, "Menu item ID");
@@ -119,12 +157,7 @@ function validateProduct(product, groups) {
   variants.forEach((variant) => {
     if (!variant.label?.trim()) throw new Error("Variant names are required.");
     const regularPrice = requirePrice(variant.price, `Variant ${variant.label} price`);
-    if (PROMOTIONS_ENABLED && variant.promoPrice !== null && variant.promoPrice !== undefined && variant.promoPrice !== "") {
-      const promoPrice = Number(variant.promoPrice);
-      if (!Number.isFinite(promoPrice) || promoPrice <= 0 || promoPrice >= regularPrice) {
-        throw new Error(`Promotional price for ${variant.label} must be greater than zero and lower than the regular price.`);
-      }
-    }
+    if (promotionsEnabled) validatePromotionalPrice(variant.promoPrice, regularPrice, `Promotional price for ${variant.label}`);
   });
 
   assertUnique(groups.map((group) => group.name), "Option group names");
@@ -149,7 +182,7 @@ function validateProduct(product, groups) {
   assertUnique(optionIds, "Option IDs");
 }
 
-export async function saveCatalogProduct(product, { imageFile = null } = {}) {
+export async function saveCatalogProduct(product, { imageFile = null, promotionsEnabled = PROMOTIONS_ENABLED } = {}) {
   const itemId = product.itemId == null ? null : requireUuid(product.itemId, "Menu item ID");
   const groups = buildOptionGroups(product);
   const originalVariants = product.originalVariants || (itemId ? product.variants || [] : []);
@@ -166,7 +199,7 @@ export async function saveCatalogProduct(product, { imageFile = null } = {}) {
       name: variant.name,
     })),
   });
-  validateProduct({ ...product, itemId, originalVariants }, groups);
+  validateProduct({ ...product, itemId, originalVariants }, groups, promotionsEnabled);
   const originalGroups = product.originalOptionGroups || product.optionGroups || [];
   const variantIdsToArchive = originalVariants
     .map((variant) => variant.id)
@@ -221,14 +254,8 @@ export async function saveCatalogProduct(product, { imageFile = null } = {}) {
       await supabase.storage.from(IMAGE_BUCKET).remove([product.photo]);
     }
   }
-  if (PROMOTIONS_ENABLED) {
-    const promotionPayload = (product.variants || []).map((variant) => ({
-      variantId: originalVariants.some((original) => original.id === variant.id)
-        ? variant.id
-        : null,
-      variantName: variant.label.trim(),
-      promoPrice: variant.promoPrice === "" || variant.promoPrice == null ? null : Number(variant.promoPrice),
-    }));
+  if (promotionsEnabled) {
+    const promotionPayload = buildPromotionPayload(product, originalVariants);
     const { error: promotionError } = await supabase.rpc("set_menu_item_promotions", {
       p_item_id: data,
       p_variants: promotionPayload,
