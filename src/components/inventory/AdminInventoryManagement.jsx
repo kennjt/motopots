@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { formatMoney, menuItems } from "../../data/menuData";
+import { formatMoney } from "../../data/menuData";
 import {
   INVENTORY_STORAGE_KEY,
   readInventoryState,
@@ -25,9 +25,9 @@ function useInventoryData() {
   const [saveError, setSaveError] = useState("");
 
   useEffect(() => {
-    const load = () => {
+    const load = async () => {
       try {
-        setData(readInventoryState());
+        setData(await readInventoryState());
         setLoadError("");
       } catch (error) {
         setLoadError(
@@ -48,10 +48,9 @@ function useInventoryData() {
     return () => window.removeEventListener("storage", sync);
   }, []);
 
-  const save = (nextData) => {
+  const save = async (nextData) => {
     try {
-      saveInventoryState(nextData);
-      setData(readInventoryState());
+      setData(await saveInventoryState(nextData));
       setSaveError("");
       return true;
     } catch (error) {
@@ -143,7 +142,7 @@ function QuickAddIngredientModal({ state, onClose }) {
   });
   const [error, setError] = useState("");
 
-  const submit = (event) => {
+  const submit = async (event) => {
     event.preventDefault();
     const name = draft.name.trim();
     const category = draft.category.trim();
@@ -217,7 +216,7 @@ function QuickAddIngredientModal({ state, onClose }) {
         ? [openingMovement, ...state.data.stockMovements]
         : state.data.stockMovements,
     };
-    if (!state.save(nextData)) {
+    if (!(await state.save(nextData))) {
       setError(state.saveError || "The ingredient could not be saved.");
       return;
     }
@@ -387,13 +386,15 @@ function RecipesPage({ state }) {
     ingredients: [{ ingredientId: "", quantity: "" }],
   });
   const { data, save } = state;
-  const productById = new Map(menuItems.map((item) => [item.id, item]));
+  const productById = new Map(data.menuItems.map((item) => [item.id, item]));
   const ingredientById = new Map(data.items.map((item) => [item.id, item]));
+  const configuredMenuItemIds = new Set(data.recipes.map((recipe) => recipe.menuItemId));
+  const unconfiguredMenuItems = data.menuItems.filter((item) => !configuredMenuItemIds.has(item.id));
 
   const openNewRecipe = () => {
     setEditingId(null);
     setDraft({
-      menuItemId: menuItems[0]?.id || "",
+      menuItemId: data.menuItems[0]?.id || "",
       yieldAmount: "1",
       instructions: "",
       ingredients: [{ ingredientId: "", quantity: "" }],
@@ -419,7 +420,7 @@ function RecipesPage({ state }) {
     setEditorOpen(true);
   };
 
-  const saveRecipe = (event) => {
+  const saveRecipe = async (event) => {
     event.preventDefault();
     const product = productById.get(draft.menuItemId);
     const yieldAmount = Number(draft.yieldAmount);
@@ -478,7 +479,7 @@ function RecipesPage({ state }) {
       ? data.recipes.map((item) => (item.id === editingId ? recipe : item))
       : [recipe, ...data.recipes];
 
-    if (!save({ ...data, recipes })) return;
+    if (!(await save({ ...data, recipes }))) return;
     setEditorOpen(false);
     setEditingId(null);
     showSuccess(existing ? "Recipe updated" : "Recipe added");
@@ -492,7 +493,7 @@ function RecipesPage({ state }) {
       cancelText: "Keep recipe",
     });
     if (!result.isConfirmed) return;
-    if (save({ ...data, recipes: data.recipes.filter((item) => item.id !== recipe.id) })) {
+    if (await save({ ...data, recipes: data.recipes.filter((item) => item.id !== recipe.id) })) {
       showSuccess("Recipe deleted");
     }
   };
@@ -523,12 +524,17 @@ function RecipesPage({ state }) {
         <button
           type="button"
           onClick={openNewRecipe}
-          disabled={!data.items.length || !menuItems.length}
+          disabled={!data.items.length || !data.menuItems.length}
           className={primaryButtonClass}
         >
           Add recipe
         </button>
       </div>
+      {unconfiguredMenuItems.length > 0 && (
+        <div role="status" className="rounded-xl border border-amber-400/20 bg-amber-400/10 px-4 py-3 text-sm text-amber-200">
+          {unconfiguredMenuItems.length} menu item{unconfiguredMenuItems.length === 1 ? " is" : "s are"} not configured with a recipe. Orders for these items will not consume ingredient stock until a recipe is added.
+        </div>
+      )}
       {!data.items.length ? (
         <EmptyState>
           Add an ingredient above before configuring recipes.
@@ -613,7 +619,7 @@ function RecipesPage({ state }) {
                 required
               >
                 <option value="">Select a menu item</option>
-                {menuItems.map((item) => (
+                {data.menuItems.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name}
                   </option>
@@ -830,7 +836,7 @@ function StockMovementsPage({ state }) {
     setEditorOpen(true);
   };
 
-  const submitMovement = (event) => {
+  const submitMovement = async (event) => {
     event.preventDefault();
     const ingredient = data.items.find(
       (item) => item.id === draft.ingredientId,
@@ -867,6 +873,9 @@ function StockMovementsPage({ state }) {
 
     const beforeStock = Number(ingredient.stock);
     const direction = getMovementDirection(draft.type, draft.direction);
+    const movementType = draft.type === "Return" && direction === "out"
+      ? "Stock Out"
+      : draft.type;
     const afterStock = direction === "in"
       ? beforeStock + quantity
       : beforeStock - quantity;
@@ -874,7 +883,7 @@ function StockMovementsPage({ state }) {
       setError(`There are only ${beforeStock} ${ingredient.unit} in stock.`);
       return;
     }
-    if (afterStock > Number(ingredient.capacity)) {
+    if (Number.isFinite(Number(ingredient.capacity)) && afterStock > Number(ingredient.capacity)) {
       setError(
         `The stock capacity is ${ingredient.capacity} ${ingredient.unit}.`,
       );
@@ -886,7 +895,7 @@ function StockMovementsPage({ state }) {
       id: crypto.randomUUID(),
       ingredientId: ingredient.id,
       ingredientName: ingredient.name,
-      type: draft.type,
+      type: movementType,
       direction,
       quantity,
       unit: ingredient.unit,
@@ -907,7 +916,7 @@ function StockMovementsPage({ state }) {
       ),
       stockMovements: [movement, ...data.stockMovements],
     };
-    if (!save(nextData)) return;
+    if (!(await save(nextData))) return;
     setEditorOpen(false);
     showSuccess("Stock movement recorded");
   };
@@ -1261,9 +1270,7 @@ function SuppliersPage({ state }) {
   };
 
   const openSupplierPurchase = (supplier) => {
-    const linkedItems = data.items.filter((item) =>
-      (supplier.inventoryItemIds || []).includes(item.id),
-    );
+    const linkedItems = data.items;
     if (!linkedItems.length) {
       setError("Link at least one inventory item to this supplier before recording a purchase.");
       return;
@@ -1285,7 +1292,7 @@ function SuppliersPage({ state }) {
   const submitSupplierPurchase = async (event) => {
     event.preventDefault();
     if (!purchaseSupplier || !purchaseDraft || savingPurchase) return;
-    const currentData = readInventoryState();
+    const currentData = await readInventoryState();
     const supplier = currentData.suppliers.find(
       (item) => item.id === purchaseSupplier.id,
     );
@@ -1309,7 +1316,7 @@ function SuppliersPage({ state }) {
       const unitCost = Number(line.unitCost);
       if (
         !ingredient
-        || !(supplier.inventoryItemIds || []).includes(ingredient.id)
+        || !ingredient.id
         || !Number.isFinite(quantity)
         || quantity <= 0
         || !Number.isFinite(unitCost)
@@ -1336,7 +1343,7 @@ function SuppliersPage({ state }) {
 
     const fullStockItem = [...quantities.values()].find(
       ({ ingredient, quantity }) =>
-        Number(ingredient.stock) + quantity > Number(ingredient.capacity),
+        Number.isFinite(Number(ingredient.capacity)) && Number(ingredient.stock) + quantity > Number(ingredient.capacity),
     );
     if (fullStockItem) {
       setPurchaseError(
@@ -1387,19 +1394,16 @@ function SuppliersPage({ state }) {
     setPurchaseError("");
     try {
       await saveExpense(expense);
-      const latestData = readInventoryState();
-      const latestSupplier = latestData.suppliers.find(
-        (item) => item.id === supplier.id,
-      );
+      const latestData = await readInventoryState();
       const latestQuantities = new Map(
         [...quantities].map(([ingredientId, line]) => {
           const ingredient = latestData.items.find(
             (item) => item.id === ingredientId,
           );
-          if (!ingredient || !(latestSupplier?.inventoryItemIds || []).includes(ingredientId)) {
-            throw new Error("A purchased inventory item or supplier link changed. Refresh and retry.");
+          if (!ingredient) {
+            throw new Error("A purchased inventory item changed. Refresh and retry.");
           }
-          if (Number(ingredient.stock) + line.quantity > Number(ingredient.capacity)) {
+          if (Number.isFinite(Number(ingredient.capacity)) && Number(ingredient.stock) + line.quantity > Number(ingredient.capacity)) {
             throw new Error(`${ingredient.name} no longer has enough capacity for this purchase.`);
           }
           return [ingredientId, { ...line, ingredient }];
@@ -1454,7 +1458,7 @@ function SuppliersPage({ state }) {
         stockMovements: [...movements, ...latestData.stockMovements],
         purchaseTransactions: [purchase, ...latestData.purchaseTransactions],
       };
-      if (!save(nextData)) {
+      if (!(await save(nextData))) {
         await deleteExpense(expenseId);
         setPurchaseError("Stock could not be received; the purchase expense was rolled back. Check the inventory error above and retry.");
         return;
@@ -1477,7 +1481,7 @@ function SuppliersPage({ state }) {
     }
   };
 
-  const saveSupplier = (event) => {
+  const saveSupplier = async (event) => {
     event.preventDefault();
     const name = draft.name.trim();
     const email = draft.email.trim();
@@ -1524,7 +1528,7 @@ function SuppliersPage({ state }) {
           item.id === editingId ? supplier : item,
         )
       : [supplier, ...data.suppliers];
-    if (!save({ ...data, suppliers })) return;
+    if (!(await save({ ...data, suppliers }))) return;
     setEditorOpen(false);
     setEditingId(null);
     showSuccess(existing ? "Supplier updated" : "Supplier added");
@@ -1539,7 +1543,7 @@ function SuppliersPage({ state }) {
     });
     if (!result.isConfirmed) return;
     if (
-      save({
+      await save({
         ...data,
         suppliers: data.suppliers.filter((item) => item.id !== supplier.id),
       })

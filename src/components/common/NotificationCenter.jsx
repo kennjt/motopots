@@ -74,7 +74,7 @@ function getInventoryLevel(item) {
   return null;
 }
 
-function buildNotifications(audience) {
+async function buildNotifications(audience) {
   const notifications = [];
   const errors = [];
   let readIds = [];
@@ -147,7 +147,7 @@ function buildNotifications(audience) {
     });
 
     try {
-      const inventory = readInventoryState();
+      const inventory = await readInventoryState();
       inventory.items.forEach((item) => {
         const level = getInventoryLevel(item);
         if (!level) return;
@@ -157,7 +157,7 @@ function buildNotifications(audience) {
             level === "Out of stock"
               ? "Item out of stock"
               : `${level} inventory`,
-          message: `${item.name}: ${item.stock} / ${item.capacity} ${item.unit}.`,
+          message: `${item.name}: ${item.stock} ${item.unit}.`,
           timestamp: item.updatedAt || "",
           href: "/staff/inventory/ingredients",
           type:
@@ -229,7 +229,7 @@ export default function NotificationCenter({
   audience,
   manageNotices = false,
 }) {
-  const [snapshot, setSnapshot] = useState(() => buildNotifications(audience));
+  const [snapshot, setSnapshot] = useState({ notifications: [], readIds: [], error: "" });
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
   const navigate = useNavigate();
@@ -239,7 +239,7 @@ export default function NotificationCenter({
   ).length;
 
   useEffect(() => {
-    const refresh = () => setSnapshot(buildNotifications(audience));
+    const refresh = async () => setSnapshot(await buildNotifications(audience));
     const onStorage = (event) => {
       if (
         !event.key ||
@@ -266,6 +266,7 @@ export default function NotificationCenter({
     const closeOnEscape = (event) => {
       if (event.key === "Escape") setOpen(false);
     };
+    void refresh();
     window.addEventListener("storage", onStorage);
     window.addEventListener(ORDERS_UPDATED_EVENT, refresh);
     window.addEventListener(NOTIFICATIONS_UPDATED_EVENT, refresh);
@@ -288,10 +289,10 @@ export default function NotificationCenter({
     };
   }, [audience]);
 
-  const markRead = (item) => {
+  const markRead = async (item) => {
     try {
       markNotificationsRead(audience, [item.id]);
-      setSnapshot(buildNotifications(audience));
+      setSnapshot(await buildNotifications(audience));
       setOpen(false);
       if (item.href) navigate(item.href);
     } catch (error) {
@@ -305,13 +306,13 @@ export default function NotificationCenter({
     }
   };
 
-  const markAllRead = () => {
+  const markAllRead = async () => {
     try {
       markNotificationsRead(
         audience,
         snapshot.notifications.map((item) => item.id),
       );
-      setSnapshot(buildNotifications(audience));
+      setSnapshot(await buildNotifications(audience));
     } catch (error) {
       setSnapshot((current) => ({
         ...current,

@@ -44,6 +44,7 @@ function safeError(error: unknown) {
   if (code === "22023") return "The delivery fee is invalid or this order cannot be updated.";
   if (code === "P0002") return "The order could not be found.";
   if (code === "55000") return "That order status transition is not allowed.";
+  if (code === "22003") return "Insufficient ingredient stock. Review inventory quantities and recipes before preparing this order.";
   return "The order update could not be saved. Please try again.";
 }
 
@@ -54,6 +55,7 @@ function safeStatusError(error: unknown) {
   if (code === "42501") return "You are not authorized to update order status.";
   if (code === "P0002") return "The order could not be found.";
   if (code === "55000") return "That order status transition is not allowed.";
+  if (code === "22003") return "Insufficient ingredient stock. Review inventory quantities and recipes before preparing this order.";
   if (code === "22023") return "The requested order status is invalid.";
   return "The order status could not be saved. Please try again.";
 }

@@ -128,9 +128,9 @@ export default function AdminInventoryOverview({ view = "overview" }) {
   const [actionError, setActionError] = useState("");
 
   useEffect(() => {
-    const loadInventory = () => {
+    const loadInventory = async () => {
       try {
-        const saved = readInventoryState();
+        const saved = await readInventoryState();
         setItems(saved.items);
         setCategories(saved.categories);
         setLoadError("");
@@ -148,9 +148,9 @@ export default function AdminInventoryOverview({ view = "overview" }) {
     return () => window.removeEventListener("storage", syncInventory);
   }, []);
 
-  const saveState = (nextItems, nextCategories = categories) => {
+  const saveState = async (nextItems, nextCategories = categories) => {
     try {
-      const currentState = readInventoryState();
+      const currentState = await readInventoryState();
       const previousItems = new Map(
         currentState.items.map((item) => [item.id, item]),
       );
@@ -179,7 +179,7 @@ export default function AdminInventoryOverview({ view = "overview" }) {
           },
         ];
       });
-      saveInventoryState({
+      await saveInventoryState({
         ...currentState,
         items: nextItems,
         categories: nextCategories,
@@ -188,8 +188,9 @@ export default function AdminInventoryOverview({ view = "overview" }) {
           ...currentState.stockMovements,
         ],
       });
-      setItems(nextItems);
-      setCategories(nextCategories);
+      const refreshed = await readInventoryState();
+      setItems(refreshed.items);
+      setCategories(refreshed.categories);
       setStorageError("");
       return true;
     } catch (error) {
@@ -231,7 +232,7 @@ export default function AdminInventoryOverview({ view = "overview" }) {
       sku: item.sku || "",
       category: item.category,
       stock: String(item.stock),
-      capacity: String(item.capacity),
+      capacity: item.capacity == null ? "" : String(item.capacity),
       unit: item.unit || "pcs",
       unitCost: String(item.unitCost),
       threshold: String(item.threshold),
@@ -241,12 +242,12 @@ export default function AdminInventoryOverview({ view = "overview" }) {
     setEditorOpen(true);
   };
 
-  const saveItem = (event) => {
+  const saveItem = async (event) => {
     event.preventDefault();
     const name = draft.name.trim();
     const unit = draft.unit.trim();
     const stock = Number(draft.stock);
-    const capacity = Number(draft.capacity);
+    const capacity = draft.capacity === "" ? null : Number(draft.capacity);
     const unitCost = Number(draft.unitCost);
     const threshold = Number(draft.threshold);
     if (!name || !draft.category || !unit) {
@@ -255,12 +256,12 @@ export default function AdminInventoryOverview({ view = "overview" }) {
     }
     if (
       !Number.isFinite(stock)
-      || !Number.isFinite(capacity)
+      || (capacity !== null && !Number.isFinite(capacity))
       || !Number.isFinite(unitCost)
       || !Number.isFinite(threshold)
       || stock < 0
-      || capacity <= 0
-      || stock > capacity
+      || (capacity !== null && capacity <= 0)
+      || (capacity !== null && stock > capacity)
       || unitCost < 0
       || threshold < 0
     ) {
@@ -290,14 +291,14 @@ export default function AdminInventoryOverview({ view = "overview" }) {
     const nextItems = previous
       ? items.map((item) => item.id === editingItemId ? nextItem : item)
       : [...items, nextItem];
-    if (!saveState(nextItems)) return;
+    if (!(await saveState(nextItems))) return;
     setEditorOpen(false);
     setEditingItemId(null);
     setDraft(emptyDraft);
     showSuccess(previous ? "Inventory item updated" : "Inventory batch added");
   };
 
-  const addCategory = (event) => {
+  const addCategory = async (event) => {
     event.preventDefault();
     const name = categoryDraft.trim();
     if (!name) {
@@ -308,23 +309,23 @@ export default function AdminInventoryOverview({ view = "overview" }) {
       setActionError("That category already exists.");
       return;
     }
-    if (!saveState(items, [...categories, name])) return;
+    if (!(await saveState(items, [...categories, name]))) return;
     setSelectedCategory(name);
     setCategoryDraft("");
     setCategoryDialogOpen(false);
     setActionError("");
   };
 
-  const updateStock = (item, stock) => {
+  const updateStock = async (item, stock) => {
     if (stock < 0) return;
-    if (stock > Number(item.capacity)) {
+    if (Number.isFinite(Number(item.capacity)) && stock > Number(item.capacity)) {
       setActionError(`${item.name} cannot exceed its capacity of ${item.capacity} ${item.unit}.`);
       return;
     }
     const nextItems = items.map((current) => current.id === item.id
       ? { ...current, stock, updatedAt: new Date().toISOString() }
       : current);
-    saveState(nextItems);
+    await saveState(nextItems);
     setActionError("");
   };
 
@@ -334,7 +335,7 @@ export default function AdminInventoryOverview({ view = "overview" }) {
     setActionError("");
   };
 
-  const submitAdjustment = (event) => {
+  const submitAdjustment = async (event) => {
     event.preventDefault();
     const amount = Number(adjustmentAmount);
     if (!Number.isFinite(amount) || amount < 0 || (adjustment.mode === "add" && amount === 0)) {
@@ -342,13 +343,13 @@ export default function AdminInventoryOverview({ view = "overview" }) {
       return;
     }
     const nextStock = adjustment.mode === "add" ? Number(adjustment.item.stock) + amount : amount;
-    if (nextStock > Number(adjustment.item.capacity)) {
+    if (Number.isFinite(Number(adjustment.item.capacity)) && nextStock > Number(adjustment.item.capacity)) {
       setActionError(`Quantity cannot exceed capacity of ${adjustment.item.capacity} ${adjustment.item.unit}.`);
       return;
     }
-    if (!saveState(items.map((item) => item.id === adjustment.item.id
+    if (!(await saveState(items.map((item) => item.id === adjustment.item.id
       ? { ...item, stock: nextStock, updatedAt: new Date().toISOString() }
-      : item))) return;
+      : item)))) return;
     setAdjustment(null);
     setActionError("");
     showSuccess(adjustment.mode === "add" ? "Stock replenished" : "Stock quantity updated");
@@ -371,7 +372,7 @@ export default function AdminInventoryOverview({ view = "overview" }) {
       confirmText: "Remove",
       cancelText: "Cancel",
     });
-    if (result.isConfirmed && saveState(items.filter((current) => current.id !== item.id))) {
+    if (result.isConfirmed && await saveState(items.filter((current) => current.id !== item.id))) {
       showSuccess("Inventory item removed");
     }
   };
@@ -545,7 +546,8 @@ export default function AdminInventoryOverview({ view = "overview" }) {
               const status = getStatus(item);
               const stock = Number(item.stock);
               const capacity = Number(item.capacity);
-              const fill = Math.min(100, Math.max(0, stock / capacity * 100));
+              const hasCapacity = Number.isFinite(capacity) && capacity > 0;
+              const fill = hasCapacity ? Math.min(100, Math.max(0, stock / capacity * 100)) : 0;
               const fillColor = status === "In Stock" ? "bg-emerald-400" : status === "Out of Stock" ? "bg-rose-400" : "bg-amber-400";
               const isMeasured = /^(kg|g|l|ml)$/i.test(item.unit);
               return (
@@ -564,8 +566,8 @@ export default function AdminInventoryOverview({ view = "overview" }) {
                   <td className="px-3 py-3"><span className="rounded-md bg-white/[0.05] px-2 py-1 text-[10px] font-bold text-[#C3C3CA]">{item.category}</span></td>
                   <td className="px-3 py-3">
                     <div className="w-28">
-                      <p className={`m-0 text-[10px] font-extrabold ${status === "Out of Stock" ? "text-rose-300" : status === "In Stock" ? "text-emerald-300" : "text-amber-300"}`}>{stock} / {capacity} {item.unit}</p>
-                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#303038]"><div className={`h-full rounded-full ${fillColor}`} style={{ width: `${fill}%` }} /></div>
+                      <p className={`m-0 text-[10px] font-extrabold ${status === "Out of Stock" ? "text-rose-300" : status === "In Stock" ? "text-emerald-300" : "text-amber-300"}`}>{hasCapacity ? `${stock} / ${capacity}` : `${stock}`} {item.unit}</p>
+                      {hasCapacity && <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#303038]"><div className={`h-full rounded-full ${fillColor}`} style={{ width: `${fill}%` }} /></div>}
                     </div>
                   </td>
                   <td className="px-3 py-3 text-[10px] font-bold text-[#D1D1D6]">{formatMoney(item.unitCost)}/{item.unit}</td>
@@ -573,7 +575,7 @@ export default function AdminInventoryOverview({ view = "overview" }) {
                   <td className="px-3 py-3">
                     <div className="flex items-center justify-end gap-1.5">
                       <button type="button" disabled={!canEdit || stock <= 0} onClick={() => updateStock(item, Math.max(0, stock - 1))} aria-label={`Decrease ${item.name} stock`} className="flex h-7 w-7 items-center justify-center rounded-md border border-white/[0.07] bg-[#24242B] text-[#D1D1D6] hover:text-white disabled:opacity-40"><Minus aria-hidden="true" className="h-3 w-3" /></button>
-                      <button type="button" disabled={!canEdit || stock >= capacity} onClick={() => updateStock(item, Math.min(capacity, stock + 1))} aria-label={`Increase ${item.name} stock`} className="flex h-7 w-7 items-center justify-center rounded-md border border-white/[0.07] bg-[#24242B] text-[#D1D1D6] hover:text-white disabled:opacity-40"><Plus aria-hidden="true" className="h-3 w-3" /></button>
+                      <button type="button" disabled={!canEdit || (hasCapacity && stock >= capacity)} onClick={() => updateStock(item, hasCapacity ? Math.min(capacity, stock + 1) : stock + 1)} aria-label={`Increase ${item.name} stock`} className="flex h-7 w-7 items-center justify-center rounded-md border border-white/[0.07] bg-[#24242B] text-[#D1D1D6] hover:text-white disabled:opacity-40"><Plus aria-hidden="true" className="h-3 w-3" /></button>
                       <button type="button" disabled={!canEdit} onClick={() => openEditItem(item)} aria-label={`Edit ${item.name}`} className="flex h-7 w-7 items-center justify-center rounded-md border border-white/[0.07] bg-[#24242B] text-[#A1A1AA] hover:text-white disabled:opacity-40"><Pencil aria-hidden="true" className="h-3 w-3" /></button>
                       {status === "Out of Stock" ? (
                         <button type="button" disabled={!canEdit} onClick={() => openAdjustment(item, "add")} className="inline-flex h-7 items-center gap-1 rounded-md bg-emerald-400/10 px-2 text-[9px] font-extrabold text-emerald-300 disabled:opacity-40"><Truck aria-hidden="true" className="h-3 w-3" /> Delivery</button>
@@ -619,7 +621,7 @@ export default function AdminInventoryOverview({ view = "overview" }) {
               <input type="number" min="0" step="any" value={draft.stock} onChange={(event) => setDraft((current) => ({ ...current, stock: event.target.value }))} className={inputClass} required />
             </label>
             <label className="text-xs font-bold text-[#A1A1AA]">Capacity
-              <input type="number" min="0.01" step="any" value={draft.capacity} onChange={(event) => setDraft((current) => ({ ...current, capacity: event.target.value }))} className={inputClass} required />
+              <input type="number" min="0.01" step="any" value={draft.capacity} onChange={(event) => setDraft((current) => ({ ...current, capacity: event.target.value }))} className={inputClass} placeholder="Unlimited in database" />
             </label>
             <label className="text-xs font-bold text-[#A1A1AA]">Unit
               <input value={draft.unit} onChange={(event) => setDraft((current) => ({ ...current, unit: event.target.value }))} placeholder="kg, L, pcs, packs..." className={inputClass} required />
@@ -660,7 +662,7 @@ export default function AdminInventoryOverview({ view = "overview" }) {
       {adjustment && (
         <InventoryModal title={adjustment.mode === "add" ? `Restock ${adjustment.item.name}` : `Update ${adjustment.item.name} quantity`} maxWidth="max-w-md" onClose={() => setAdjustment(null)}>
           <form onSubmit={submitAdjustment}>
-            <p className="mb-3 text-xs text-[#A1A1AA]">Current: {adjustment.item.stock} / {adjustment.item.capacity} {adjustment.item.unit}</p>
+            <p className="mb-3 text-xs text-[#A1A1AA]">Current: {adjustment.item.stock} {adjustment.item.unit}</p>
             <label className="text-xs font-bold text-[#A1A1AA]">{adjustment.mode === "add" ? "Quantity to add" : "New quantity"}
               <input autoFocus type="number" min="0" step="any" value={adjustmentAmount} onChange={(event) => setAdjustmentAmount(event.target.value)} className={inputClass} required />
             </label>

@@ -216,7 +216,7 @@ export async function setEmployeeOrderStatus(orderId, status) {
     orderId,
     status: status.trim(),
   });
-  if (error) throw new Error("The order status could not be saved. Please try again.");
+  if (error) throw new Error(data?.error || "The order status could not be saved. Please try again.");
   if (!data?.success || !data.order) {
     throw new Error(data?.error || "The order status could not be saved.");
   }

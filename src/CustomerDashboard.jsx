@@ -863,7 +863,7 @@ function CustomerDashboard() {
                 id="customer-menu"
                 className="relative z-10 min-h-screen w-full py-3"
               >
-                <div className="mx-auto w-full max-w-6xl px-4 text-center sm:px-6 lg:px-4">
+                <div className="mx-auto w-full max-w-8xl px-4 text-center sm:px-6 lg:px-4">
                   <h2 className="display-heading mb-1 text-3xl text-[#F5F5F5] sm:text-4xl">
                     Our Menu
                   </h2>
