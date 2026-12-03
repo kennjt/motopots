@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  getCatalogInventoryAvailabilityError,
   getCatalogSelectionError,
+  isCatalogItemAvailableForQuantity,
   makeCatalogCartItem,
   PROMOTIONS_ENABLED,
 } from "../../data/catalogService";
@@ -94,7 +96,10 @@ function Menu({
   const selectionError = selectedProduct
     ? getCatalogSelectionError(selectedProduct, selection)
     : null;
-  const canAdd = Boolean(selectedProduct && !selectionError);
+  const inventoryError = selectedProduct
+    ? getCatalogInventoryAvailabilityError(selectedProduct)
+    : null;
+  const canAdd = Boolean(selectedProduct && !selectionError && !inventoryError);
   const selectedAddOnTotal = (selection.optionIds || []).reduce((sum, optionId) => {
     const option = (selectedProduct?.options || []).find((entry) => entry.id === optionId);
     return sum + Number(option?.price || 0);
@@ -220,10 +225,16 @@ function Menu({
                         {priceSummary(item)}
                       </div>
                     )}
+                    {!isCatalogItemAvailableForQuantity(item) && (
+                      <span className="mx-auto w-fit rounded-full bg-rose-400/10 px-2.5 py-1 text-center text-[10px] font-extrabold text-rose-300">
+                        Out of Stock
+                      </span>
+                    )}
                     {showAddToCart && (
                       <button
                         type="button"
                         onClick={() => openProduct(item)}
+                        disabled={!isCatalogItemAvailableForQuantity(item)}
                         className="pointer-events-auto w-full rounded-xl bg-[#E63946] px-2 py-2.5 text-xs font-bold text-white transition-all hover:bg-[#C92D3A] sm:px-4 sm:py-3 sm:text-sm"
                       >
                         {Object.values(cart).some(
@@ -399,6 +410,11 @@ function Menu({
             >
               Add to Cart
             </button>
+            {inventoryError && (
+              <p className="mt-2 text-center text-xs font-bold text-rose-300" role="alert">
+                {inventoryError}
+              </p>
+            )}
           </section>
         </div>
       )}

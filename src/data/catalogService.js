@@ -375,7 +375,59 @@ export function makeCatalogCartItem(product, selection = {}, { promotionsEnabled
 
 export async function loadPublicCatalog() {
   const rows = await readCatalogRows(customerSupabase, { availableOnly: true });
-  return normalizeCatalog(rows, { availableOnly: true });
+  const catalog = normalizeCatalog(rows, { availableOnly: true });
+  const inventoryRequirements = await loadMenuInventoryAvailability(
+    catalog.items.map((item) => item.itemId),
+  );
+  return {
+    ...catalog,
+    items: catalog.items.map((item) => ({
+      ...item,
+      inventoryRequirements: inventoryRequirements[item.itemId] || [],
+    })),
+    menuItems: catalog.items.map((item) => ({
+      ...item,
+      inventoryRequirements: inventoryRequirements[item.itemId] || [],
+    })),
+  };
+}
+
+export function isCatalogItemAvailableForQuantity(item, quantity = 1) {
+  const requestedQuantity = Number(quantity);
+  if (!Number.isFinite(requestedQuantity) || requestedQuantity < 1) return false;
+  const inventoryRequirements = item?.inventoryRequirements;
+  if (!Array.isArray(inventoryRequirements) || inventoryRequirements.length === 0) return false;
+  return inventoryRequirements.every((requirement) => (
+    Number(requirement.availableQuantity) >= Number(requirement.requiredQuantity) * requestedQuantity
+  ));
+}
+
+export function getCatalogInventoryAvailabilityError(item, quantity = 1) {
+  return isCatalogItemAvailableForQuantity(item, quantity)
+    ? null
+    : quantity > 1
+      ? "There is not enough ingredient stock for that quantity."
+      : "Out of Stock";
+}
+
+export async function loadMenuInventoryAvailability(itemIds = []) {
+  const ids = [...new Set(itemIds.filter(Boolean))];
+  if (!ids.length) return {};
+  const { data, error } = await customerSupabase.rpc(
+    "get_menu_inventory_availability",
+    { p_item_ids: ids },
+  );
+  if (error) throw queryError("menu inventory availability", error);
+  return (data || []).reduce((result, row) => {
+    const itemRequirements = result[row.item_id] || [];
+    itemRequirements.push({
+      inventoryId: row.inventory_id,
+      requiredQuantity: Number(row.required_quantity) || 0,
+      availableQuantity: Number(row.available_quantity) || 0,
+    });
+    result[row.item_id] = itemRequirements;
+    return result;
+  }, {});
 }
 
 export async function loadCatalogForStaff() {

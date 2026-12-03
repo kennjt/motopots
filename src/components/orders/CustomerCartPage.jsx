@@ -73,7 +73,7 @@ export default function CustomerCartPage({
                             <Minus aria-hidden="true" className="h-3.5 w-3.5" />
                           </button>
                           <span className="min-w-5 text-center text-sm font-bold text-white">{item.quantity}</span>
-                          <button type="button" onClick={() => onQuantityChange(item.id, 1)} aria-label={`Increase ${item.name}`} className="flex h-7 w-7 items-center justify-center rounded-md text-[#D4D4D8] transition hover:bg-[#22222B]">
+                          <button type="button" onClick={() => onQuantityChange(item.id, 1)} disabled={item.inventoryAvailable === false} aria-label={`Increase ${item.name}`} className="flex h-7 w-7 items-center justify-center rounded-md text-[#D4D4D8] transition hover:bg-[#22222B] disabled:cursor-not-allowed disabled:opacity-40">
                             <Plus aria-hidden="true" className="h-3.5 w-3.5" />
                           </button>
                         </div>
@@ -83,6 +83,7 @@ export default function CustomerCartPage({
                           <p className="m-0 mt-0.5 text-sm font-extrabold text-[#FF727D]">{formatMoney(unitPrice * item.quantity)}</p>
                         </div>
                       </div>
+                      {item.inventoryAvailable === false && <p className="mb-0 mt-2 text-xs font-bold text-rose-300">Out of Stock</p>}
                     </div>
                   </div>
                 </article>

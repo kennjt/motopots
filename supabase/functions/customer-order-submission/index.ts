@@ -85,6 +85,7 @@ function safeRpcMessage(error: unknown) {
     : "";
   if (code === "42501") return "You are not authorized to submit this order.";
   if (code === "22023") return "Some order details are invalid or unavailable.";
+  if (code === "22003") return "There is not enough ingredient stock for this order.";
   if (code === "23505") return "This order submission was already processed or conflicts with an existing order.";
   return "The order could not be submitted. Please try again.";
 }

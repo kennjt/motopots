@@ -11,6 +11,8 @@ import FAQ from "./components/landing/faq";
 import Footer from "./components/common/footer";
 import { formatMoney } from "./data/menuData";
 import {
+  getCatalogInventoryAvailabilityError,
+  isCatalogItemAvailableForQuantity,
   loadPublicCatalog,
   makeCatalogCartItem,
 } from "./data/catalogService";
@@ -276,6 +278,10 @@ function CustomerDashboard() {
     };
   }, [loadCustomerCatalog]);
   useEffect(() => {
+    const interval = window.setInterval(loadCustomerCatalog, 5000);
+    return () => window.clearInterval(interval);
+  }, [loadCustomerCatalog]);
+  useEffect(() => {
     if (location.pathname !== "/customer/order" && !isMenuPage)
       return undefined;
     const frame = window.requestAnimationFrame(() => {
@@ -356,7 +362,15 @@ function CustomerDashboard() {
       window.removeEventListener(ORDERS_UPDATED_EVENT, syncOrders);
     };
   }, []);
-  const cartItems = useMemo(() => Object.values(cart), [cart]);
+  const cartItems = useMemo(() => Object.values(cart).map((item) => {
+    const product = catalogItems.find((candidate) => candidate.itemId === item.menuItemId);
+    return {
+      ...item,
+      inventoryAvailable: product
+        ? isCatalogItemAvailableForQuantity(product, item.quantity)
+        : false,
+    };
+  }), [cart, catalogItems]);
   const subtotal = cartItems.reduce(
     (sum, item) =>
       sum + (item.finalUnitPrice ?? item.price ?? 0) * item.quantity,
@@ -370,12 +384,18 @@ function CustomerDashboard() {
       );
       return;
     }
+    const product = catalogItems.find((candidate) => candidate.itemId === item.menuItemId);
+    const nextQuantity = (cart[item.id]?.quantity || 0) + 1;
+    if (!product || !isCatalogItemAvailableForQuantity(product, nextQuantity)) {
+      showError("Out of Stock", getCatalogInventoryAvailabilityError(product, nextQuantity) || "There is not enough ingredient stock for that quantity.");
+      return;
+    }
     setCart((current) => ({
       ...current,
       [item.id]: {
         ...item,
-        quantity: (current[item.id]?.quantity || 0) + 1,
-        subtotal: item.finalUnitPrice * ((current[item.id]?.quantity || 0) + 1),
+        quantity: nextQuantity,
+        subtotal: item.finalUnitPrice * nextQuantity,
       },
     }));
     showSuccess("Added to cart successfully", item.name);
@@ -443,6 +463,16 @@ function CustomerDashboard() {
       showError("Unable to reorder", error.error);
       return;
     }
+    const unavailable = resolved.find(
+      (item, index) => !isCatalogItemAvailableForQuantity(
+        item.product,
+        (savedOrder.items[index]?.quantity || 1),
+      ),
+    );
+    if (unavailable) {
+      showError("Out of Stock", `${unavailable.product.name} no longer has enough ingredient stock.`);
+      return;
+    }
     setCart((current) =>
       resolved.reduce(
         (next, item, index) => {
@@ -508,6 +538,11 @@ function CustomerDashboard() {
     }
     const cartItem = makeCatalogCartItem(resolved.product, resolved.selection);
     const quantity = savedItem.quantity || 1;
+    const existingQuantity = cart[cartItem.id]?.quantity || 0;
+    if (!isCatalogItemAvailableForQuantity(resolved.product, existingQuantity + quantity)) {
+      showError("Out of Stock", `${resolved.product.name} does not have enough ingredient stock for that quantity.`);
+      return;
+    }
     setCart((current) => {
       const nextQuantity = (current[cartItem.id]?.quantity || 0) + quantity;
       return {
@@ -593,6 +628,10 @@ function CustomerDashboard() {
         delete next[id];
         return next;
       }
+      if (amount > 0) {
+        const product = catalogItems.find((candidate) => candidate.itemId === current[id]?.menuItemId);
+        if (!product || !isCatalogItemAvailableForQuantity(product, nextQuantity)) return current;
+      }
       return {
         ...current,
         [id]: {
@@ -642,6 +681,11 @@ function CustomerDashboard() {
       return;
     }
     if (!cartItems.length || submittingOrder) return;
+    const unavailableItem = cartItems.find((item) => item.inventoryAvailable === false);
+    if (unavailableItem) {
+      showError("Out of Stock", `${unavailableItem.name} no longer has enough ingredient stock.`);
+      return;
+    }
     setSubmittingOrder(true);
     try {
       const submissionAttempt = getOrCreateOrderSubmissionAttempt(cartItems);
