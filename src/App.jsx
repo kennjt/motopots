@@ -137,7 +137,7 @@ function HomePage() {
 
       <main>
         <section id="menu" className="relative z-5 min-h-screen w-full py-3">
-          <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-4 text-center">
+          <div className="mx-auto w-full max-w-8xl px-4 sm:px-6 lg:px-4 text-center">
             <Reveal>
               <h2 className="display-heading mb-1 text-3xl text-[#F5F5F5] sm:text-4xl">Our Menu</h2>
             </Reveal>

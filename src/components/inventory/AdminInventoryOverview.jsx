@@ -19,11 +19,9 @@ import {
   DEFAULT_INVENTORY_CATEGORIES,
   INVENTORY_STORAGE_KEY,
   deactivateInventoryItem,
-  insertInventoryItem,
   loadInventoryItems,
   readInventoryState,
-  saveInventorySupportState,
-  updateInventoryItem,
+  saveInventoryState,
 } from "../../data/inventoryStorage";
 import { showConfirm, showSuccess } from "../../utils/swal";
 import { Skeleton } from "../common/Skeleton";
@@ -124,7 +122,7 @@ export default function AdminInventoryOverview({ view = "overview" }) {
       try {
         const [loadedItems, supportState] = await Promise.all([
           loadInventoryItems({ includeInactive: showInactive }),
-          Promise.resolve(readInventoryState()),
+          readInventoryState(),
         ]);
         setItems(loadedItems);
         setCategories([...new Set([
@@ -149,7 +147,7 @@ export default function AdminInventoryOverview({ view = "overview" }) {
 
   const saveState = async (nextItems, nextCategories = categories) => {
     try {
-      const currentState = readInventoryState();
+      const currentState = await readInventoryState();
       const previousItems = new Map(
         items.map((item) => [item.id, item]),
       );
@@ -178,18 +176,14 @@ export default function AdminInventoryOverview({ view = "overview" }) {
           },
         ];
       });
-      const savedItems = await Promise.all(nextItems.map((item) => (
-        items.some((current) => current.id === item.id)
-          ? updateInventoryItem(item)
-          : insertInventoryItem(item)
-      )));
-      saveInventorySupportState({
+      const saved = await saveInventoryState({
         ...currentState,
+        items: nextItems,
         categories: nextCategories,
         stockMovements: [...newMovements, ...currentState.stockMovements],
       });
-      setItems(savedItems);
-      setCategories(nextCategories);
+      setItems(saved.items);
+      setCategories(saved.categories);
       setStorageError("");
       return true;
     } catch (error) {
@@ -276,7 +270,7 @@ export default function AdminInventoryOverview({ view = "overview" }) {
     showSuccess(previous ? "Inventory item updated" : "Inventory batch added");
   };
 
-  const addCategory = (event) => {
+  const addCategory = async (event) => {
     event.preventDefault();
     const name = categoryDraft.trim();
     if (!name) {
@@ -287,6 +281,7 @@ export default function AdminInventoryOverview({ view = "overview" }) {
       setActionError("That category already exists.");
       return;
     }
+    if (!(await saveState(items, [...categories, name]))) return;
     setSelectedCategory(name);
     setCategoryDraft("");
     setCategoryDialogOpen(false);

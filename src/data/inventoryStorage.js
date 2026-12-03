@@ -1,290 +1,53 @@
+import { loadCatalogForStaff } from "./catalogService";
 import { supabase } from "../utils/supabase";
 
 export const INVENTORY_STORAGE_KEY = "motopots-inventory";
 export const INVENTORY_UPDATED_EVENT = "motopots-inventory-updated";
-
+export const DEFAULT_INVENTORY_CATEGORIES = ["Dairy & Milks", "Coffee & Syrups", "Poultry & Meats", "Sauces & Condiments", "Dry Mix & Flours", "Halo-Halo Prep", "Cold Station"];
 const INVENTORY_FIELDS = "inventory_id, item_name, stock_category, qty_on_hand, unit, reorder_level, is_active";
+const MOVEMENT_TYPES = new Set(["Stock In", "Stock Out", "Adjustment", "Waste", "Return", "Purchase Receipt"]);
 
-function mapInventoryRow(row) {
-  return {
-    id: String(row.inventory_id),
-    name: row.item_name || "",
-    category: row.stock_category || "Uncategorized",
-    stock: Number(row.qty_on_hand) || 0,
-    unit: row.unit || "pcs",
-    threshold: Number(row.reorder_level) || 0,
-    active: row.is_active !== false,
-  };
-}
-
-function toInventoryRow(item) {
-  return {
-    item_name: item.name.trim(),
-    stock_category: item.category.trim(),
-    qty_on_hand: Number(item.stock),
-    unit: item.unit.trim(),
-    reorder_level: Number(item.threshold),
-    is_active: item.active !== false,
-  };
-}
-
-async function requireEmployeeSession() {
-  const { data, error } = await supabase.auth.getSession();
-  if (error || !data.session?.user?.id) {
-    throw new Error("Your employee session has expired. Sign in again to access inventory.");
-  }
-  return data.session;
-}
+function throwQueryError(message, error) { if (error) throw new Error(`${message}: ${error.message || "database request failed"}`); }
+function mapInventoryRow(row) { return { id: String(row.inventory_id), name: row.item_name || "", category: row.stock_category || "Uncategorized", stock: Number(row.qty_on_hand) || 0, unit: row.unit || "pcs", threshold: Number(row.reorder_level) || 0, active: row.is_active !== false }; }
+function toInventoryRow(item) { return { item_name: item.name.trim(), stock_category: item.category.trim(), qty_on_hand: Number(item.stock), unit: item.unit.trim(), reorder_level: Number(item.threshold), is_active: item.active !== false }; }
+async function requireEmployeeSession() { const { data, error } = await supabase.auth.getSession(); if (error || !data.session?.user?.id) throw new Error("Your employee session has expired. Sign in again to access inventory."); }
 
 export async function loadInventoryItems({ includeInactive = false } = {}) {
   await requireEmployeeSession();
-  let query = supabase
-    .from("inventory_item")
-    .select(INVENTORY_FIELDS)
-    .order("item_name", { ascending: true });
+  let query = supabase.from("inventory_item").select(INVENTORY_FIELDS).order("item_name", { ascending: true });
   if (!includeInactive) query = query.eq("is_active", true);
-  const { data, error } = await query;
-  if (error) throw error;
-  return (data || []).map(mapInventoryRow);
+  const { data, error } = await query; if (error) throw error; return (data || []).map(mapInventoryRow);
+}
+export async function insertInventoryItem(item) { await requireEmployeeSession(); const { data, error } = await supabase.from("inventory_item").insert(toInventoryRow(item)).select(INVENTORY_FIELDS).single(); if (error) throw error; return mapInventoryRow(data); }
+export async function updateInventoryItem(item) { await requireEmployeeSession(); const { data, error } = await supabase.from("inventory_item").update(toInventoryRow(item)).eq("inventory_id", item.id).select(INVENTORY_FIELDS).single(); if (error) throw error; return mapInventoryRow(data); }
+export async function deactivateInventoryItem(item) { return updateInventoryItem({ ...item, active: false }); }
+
+function movementDelta(movement) { const quantity = Number(movement.quantity); if (["Stock In", "Purchase Receipt"].includes(movement.type)) return quantity; if (movement.type === "Return") return movement.direction === "out" ? -quantity : quantity; if (["Stock Out", "Waste"].includes(movement.type)) return -quantity; return movement.direction === "out" ? -quantity : quantity; }
+function normalizeMovement(row, itemById) { const item = itemById.get(row.inventory_id); const type = MOVEMENT_TYPES.has(row.movement_type) ? row.movement_type : "Adjustment"; const quantity = Number(row.quantity); const movedAt = row.moved_at || new Date().toISOString(); return { id: row.movement_id, ingredientId: row.inventory_id, ingredientName: item?.name || "Inventory item", type, direction: movementDelta({ type, quantity, direction: type === "Stock Out" ? "out" : "in" }) < 0 ? "out" : "in", quantity, unit: item?.unit || "", beforeStock: null, afterStock: null, reason: row.reason || "", date: movedAt.slice(0, 10), responsibleEmployeeId: row.employee_id, supplierId: row.supplier_id, orderId: row.order_id || null, unitCost: row.unit_cost == null ? 0 : Number(row.unit_cost), createdAt: movedAt }; }
+
+export async function readInventoryState() {
+  const [itemsResult, recipesResult, movementsResult, suppliersResult, catalog] = await Promise.all([
+    supabase.from("inventory_item").select(INVENTORY_FIELDS).eq("is_active", true).order("item_name"),
+    supabase.from("recipe").select("item_id, inventory_id, qty_used"),
+    supabase.from("stock_movement").select("movement_id, inventory_id, supplier_id, employee_id, movement_type, quantity, unit_cost, reason, moved_at, order_id").order("moved_at", { ascending: false }),
+    supabase.from("supplier").select("supplier_id, supplier_name, contact_no, address, email").order("supplier_name"), loadCatalogForStaff(),
+  ]);
+  throwQueryError("Unable to load inventory items", itemsResult.error); throwQueryError("Unable to load recipes", recipesResult.error); throwQueryError("Unable to load stock movements", movementsResult.error); throwQueryError("Unable to load suppliers", suppliersResult.error);
+  const items = (itemsResult.data || []).map(mapInventoryRow); const itemById = new Map(items.map((item) => [item.id, item]));
+  const stockMovements = (movementsResult.data || []).map((row) => normalizeMovement(row, itemById)); const menuItems = catalog.items || []; const menuNames = new Map(menuItems.map((item) => [item.id, item.name])); const recipesByItem = new Map();
+  (recipesResult.data || []).forEach((row) => { const recipe = recipesByItem.get(row.item_id) || { id: row.item_id, menuItemId: row.item_id, menuItemName: menuNames.get(row.item_id) || "Menu item", yieldAmount: 1, instructions: "", ingredients: [], quantityBasis: "per-serving" }; const item = itemById.get(row.inventory_id); recipe.ingredients.push({ ingredientId: row.inventory_id, ingredientName: item?.name || "Inventory item", quantityPerServing: Number(row.qty_used), unit: item?.unit || "" }); recipesByItem.set(row.item_id, recipe); });
+  const raw = localStorage.getItem(INVENTORY_STORAGE_KEY); const localSupport = raw ? JSON.parse(raw) : {};
+  const supplierLinks = localSupport.supplierInventoryItemIds || {};
+  const suppliers = (suppliersResult.data || []).map((row) => ({ id: row.supplier_id, name: row.supplier_name, contactName: "", phone: row.contact_no || "", email: row.email || "", address: row.address || "", inventoryItemIds: Array.isArray(supplierLinks[row.supplier_id]) ? supplierLinks[row.supplier_id] : [] }));
+  return { items, categories: [...new Set([...DEFAULT_INVENTORY_CATEGORIES, ...(localSupport.categories || []), ...items.map((item) => item.category)])], recipes: [...recipesByItem.values()], stockMovements, suppliers, purchaseTransactions: Array.isArray(localSupport.purchaseTransactions) ? localSupport.purchaseTransactions : [], completedOrderIds: [], menuItems };
 }
 
-export async function insertInventoryItem(item) {
-  await requireEmployeeSession();
-  const { data, error } = await supabase
-    .from("inventory_item")
-    .insert(toInventoryRow(item))
-    .select(INVENTORY_FIELDS)
-    .single();
-  if (error) throw error;
-  return mapInventoryRow(data);
-}
-
-export async function updateInventoryItem(item) {
-  await requireEmployeeSession();
-  const { data, error } = await supabase
-    .from("inventory_item")
-    .update(toInventoryRow(item))
-    .eq("inventory_id", item.id)
-    .select(INVENTORY_FIELDS)
-    .single();
-  if (error) throw error;
-  return mapInventoryRow(data);
-}
-
-export async function deactivateInventoryItem(item) {
-  return updateInventoryItem({ ...item, active: false });
-}
-
-export const DEFAULT_INVENTORY_CATEGORIES = [
-  "Dairy & Milks",
-  "Coffee & Syrups",
-  "Poultry & Meats",
-  "Sauces & Condiments",
-  "Dry Mix & Flours",
-  "Halo-Halo Prep",
-  "Cold Station",
-];
-
-export function readInventoryState() {
-  const raw = localStorage.getItem(INVENTORY_STORAGE_KEY);
-  if (raw === null) {
-    return {
-      items: [],
-      categories: [...DEFAULT_INVENTORY_CATEGORIES],
-      recipes: [],
-      stockMovements: [],
-      suppliers: [],
-      purchaseTransactions: [],
-      completedOrderIds: [],
-    };
-  }
-
-  const saved = JSON.parse(raw);
-  const items = [];
-  const recipes = saved?.recipes ?? [];
-  const stockMovements = saved?.stockMovements ?? [];
-  const suppliers = saved?.suppliers ?? [];
-  const purchaseTransactions = saved?.purchaseTransactions ?? [];
-  const completedOrderIds = saved?.completedOrderIds ?? [];
-  if (
-    !saved
-    || !Array.isArray(saved.categories)
-    || !Array.isArray(recipes)
-    || !Array.isArray(stockMovements)
-    || !Array.isArray(suppliers)
-    || !Array.isArray(purchaseTransactions)
-    || !Array.isArray(completedOrderIds)
-    || saved.categories.some((category) => typeof category !== "string")
-    || recipes.some((recipe) => (
-      !recipe
-      || typeof recipe.id !== "string"
-      || typeof recipe.menuItemId !== "string"
-      || !Array.isArray(recipe.ingredients)
-    ))
-    || stockMovements.some((movement) => (
-      !movement
-      || typeof movement.id !== "string"
-      || typeof movement.ingredientId !== "string"
-      || typeof movement.ingredientName !== "string"
-      || ![
-        "Stock In",
-        "Stock Out",
-        "Adjustment",
-        "Waste",
-        "Return",
-        "Purchase Receipt",
-      ].includes(movement.type)
-      || !Number.isFinite(Number(movement.quantity))
-      || !Number.isFinite(Number(movement.beforeStock))
-      || !Number.isFinite(Number(movement.afterStock))
-    ))
-    || suppliers.some((supplier) => (
-      !supplier
-      || typeof supplier.id !== "string"
-      || typeof supplier.name !== "string"
-      || (
-        supplier.inventoryItemIds !== undefined
-        && (
-          !Array.isArray(supplier.inventoryItemIds)
-          || supplier.inventoryItemIds.some((id) => typeof id !== "string")
-        )
-      )
-    ))
-    || purchaseTransactions.some((purchase) => (
-      !purchase
-      || typeof purchase.id !== "string"
-      || typeof purchase.supplierId !== "string"
-      || typeof purchase.supplierName !== "string"
-      || !Array.isArray(purchase.items)
-      || !Number.isFinite(Number(purchase.total))
-    ))
-    || completedOrderIds.some((id) => typeof id !== "string")
-  ) {
-    throw new Error("Saved inventory data has an invalid format.");
-  }
-
-  return {
-    items,
-    categories: [...new Set([...DEFAULT_INVENTORY_CATEGORIES, ...saved.categories])],
-    recipes,
-    stockMovements,
-    suppliers,
-    purchaseTransactions,
-    completedOrderIds,
-  };
-}
-
-export function saveInventorySupportState(state) {
-  const raw = localStorage.getItem(INVENTORY_STORAGE_KEY);
-  const saved = raw === null ? {} : JSON.parse(raw);
-  const supportState = { ...state };
-  delete supportState.items;
-  localStorage.setItem(
-    INVENTORY_STORAGE_KEY,
-    JSON.stringify({ ...saved, ...supportState }),
-  );
-  window.dispatchEvent(new Event(INVENTORY_UPDATED_EVENT));
-}
-
-export async function deductOrderRecipeStock(order) {
-  const orderId = String(order?.id || "");
-  if (!orderId) throw new Error("A valid order ID is required to deduct stock.");
-
-  const state = { ...readInventoryState(), items: await loadInventoryItems() };
-  if (state.completedOrderIds.includes(orderId)) return { alreadyApplied: true };
-
-  const orderItems = Array.isArray(order.items) ? order.items : [];
-  if (!orderItems.length) throw new Error("This order has no items to deduct from stock.");
-
-  const demandByIngredient = new Map();
-  for (const orderItem of orderItems) {
-    const quantity = Number(orderItem.quantity);
-    if (!Number.isFinite(quantity) || quantity <= 0) {
-      throw new Error(`The quantity for ${orderItem.name || "an order item"} is invalid.`);
-    }
-
-    const recipe = state.recipes.find(
-      (item) =>
-        item.menuItemId === orderItem.productId
-        || (!orderItem.productId && item.menuItemName === orderItem.name),
-    );
-    if (!recipe) {
-      throw new Error(`Add a recipe for ${orderItem.name || "each menu item"} before completing this order.`);
-    }
-
-    const yieldAmount = Number(recipe.yieldAmount) || 1;
-    for (const recipeIngredient of recipe.ingredients) {
-      const ingredientId = recipeIngredient.ingredientId;
-      const inventoryItem = state.items.find((item) => item.id === ingredientId);
-      if (!inventoryItem) {
-        throw new Error(
-          `The recipe for ${recipe.menuItemName} refers to an ingredient that is no longer in inventory.`,
-        );
-      }
-      if (recipeIngredient.unit && inventoryItem.unit !== recipeIngredient.unit) {
-        throw new Error(
-          `Update the recipe unit for ${inventoryItem.name} before completing this order.`,
-        );
-      }
-      const perServing = Number.isFinite(Number(recipeIngredient.quantityPerServing))
-        ? Number(recipeIngredient.quantityPerServing)
-        : Number(recipeIngredient.quantity) / yieldAmount;
-      const required = perServing * quantity;
-      if (!Number.isFinite(required) || required <= 0) {
-        throw new Error(`The recipe quantity for ${inventoryItem.name} is invalid.`);
-      }
-      const current = demandByIngredient.get(ingredientId) || {
-        item: inventoryItem,
-        quantity: 0,
-      };
-      current.quantity += required;
-      demandByIngredient.set(ingredientId, current);
-    }
-  }
-
-  const insufficient = [...demandByIngredient.values()].find(
-    ({ item, quantity }) => Number(item.stock) < quantity,
-  );
-  if (insufficient) {
-    throw new Error(
-      `Not enough ${insufficient.item.name} in stock. Need ${insufficient.quantity} ${insufficient.item.unit}; ${insufficient.item.stock} available.`,
-    );
-  }
-
-  const createdAt = new Date().toISOString();
-  const movements = [...demandByIngredient.values()].map(({ item, quantity }) => ({
-    id: crypto.randomUUID(),
-    ingredientId: item.id,
-    ingredientName: item.name,
-    type: "Stock Out",
-    direction: "out",
-    quantity,
-    unit: item.unit,
-    beforeStock: Number(item.stock),
-    afterStock: Number(item.stock) - quantity,
-    reason: `Completed order #${orderId}`,
-    date: createdAt.slice(0, 10),
-    sourceOrderId: orderId,
-    createdAt,
-  }));
-  const movementByItem = new Map(
-    movements.map((movement) => [movement.ingredientId, movement]),
-  );
-
-  const nextItems = state.items.map((item) => {
-      const movement = movementByItem.get(item.id);
-      return movement
-        ? { ...item, stock: movement.afterStock, updatedAt: createdAt }
-        : item;
-    });
-  await Promise.all(nextItems.map((item) => (
-    movementByItem.has(item.id) ? updateInventoryItem(item) : null
-  )));
-  saveInventorySupportState({
-    ...state,
-    stockMovements: [...movements, ...state.stockMovements],
-    completedOrderIds: [...state.completedOrderIds, orderId],
-  });
-
-  return { alreadyApplied: false, movementIds: movements.map(({ id }) => id) };
-}
+async function adjustInventory({ inventoryId, delta, movementType, reason, unitCost = null, supplierId = null }) { const { data, error } = await supabase.rpc("adjust_inventory_stock", { p_inventory_id: inventoryId, p_quantity_delta: delta, p_movement_type: movementType, p_reason: reason || null, p_unit_cost: unitCost == null ? null : Number(unitCost), p_supplier_id: supplierId || null }); throwQueryError("Unable to save stock movement", error); return data; }
+async function syncItems(previous, next) { const previousById = new Map(previous.items.map((item) => [item.id, item])); const previousMovementIds = new Set(previous.stockMovements.map((movement) => movement.id)); const newMovements = next.stockMovements.filter((movement) => !previousMovementIds.has(movement.id)); const movementByItem = new Map(newMovements.map((movement) => [movement.ingredientId, movement])); for (const item of next.items) { const oldItem = previousById.get(item.id); if (!oldItem) { const created = await insertInventoryItem({ ...item, stock: 0 }); if (Number(item.stock) > 0) await adjustInventory({ inventoryId: created.id, delta: Number(item.stock), movementType: "Stock In", reason: "Opening stock" }); } else { await updateInventoryItem({ ...item, stock: oldItem.stock }); const movement = movementByItem.get(item.id); if (movement) await adjustInventory({ inventoryId: item.id, delta: movementDelta(movement), movementType: movement.type, reason: movement.reason, unitCost: movement.unitCost, supplierId: movement.supplierId }); else if (Number(item.stock) !== Number(oldItem.stock)) await adjustInventory({ inventoryId: item.id, delta: Number(item.stock) - Number(oldItem.stock), movementType: "Adjustment", reason: "Inventory quantity updated" }); } } for (const item of previous.items) if (!next.items.some((candidate) => candidate.id === item.id)) await deactivateInventoryItem(item); }
+async function syncRecipes(previous, next) { const previousKeys = new Set(previous.recipes.flatMap((recipe) => recipe.ingredients.map((ingredient) => `${recipe.menuItemId}:${ingredient.ingredientId}`))); const nextKeys = new Set(); for (const recipe of next.recipes) for (const ingredient of recipe.ingredients) { const key = `${recipe.menuItemId}:${ingredient.ingredientId}`; nextKeys.add(key); const { error } = await supabase.from("recipe").upsert({ item_id: recipe.menuItemId, inventory_id: ingredient.ingredientId, qty_used: Number(ingredient.quantityPerServing) }, { onConflict: "item_id,inventory_id" }); throwQueryError("Unable to save recipe", error); } for (const key of previousKeys) if (!nextKeys.has(key)) { const [itemId, inventoryId] = key.split(":"); const { error } = await supabase.from("recipe").delete().eq("item_id", itemId).eq("inventory_id", inventoryId); throwQueryError("Unable to delete recipe ingredient", error); } }
+async function syncSuppliers(previous, next) { for (const supplier of next.suppliers) { const { error } = await supabase.from("supplier").upsert({ supplier_id: supplier.id, supplier_name: supplier.name, contact_no: supplier.phone || null, address: supplier.address || null, email: supplier.email || null }, { onConflict: "supplier_id" }); throwQueryError("Unable to save supplier", error); } for (const supplier of previous.suppliers) if (!next.suppliers.some((candidate) => candidate.id === supplier.id)) { const { error } = await supabase.from("supplier").delete().eq("supplier_id", supplier.id); throwQueryError("Unable to delete supplier", error); } }
+function saveSupportState(state) { const raw = localStorage.getItem(INVENTORY_STORAGE_KEY); const saved = raw ? JSON.parse(raw) : {}; const supplierInventoryItemIds = Object.fromEntries((state.suppliers || []).map((supplier) => [supplier.id, supplier.inventoryItemIds || []])); localStorage.setItem(INVENTORY_STORAGE_KEY, JSON.stringify({ ...saved, categories: state.categories || saved.categories || DEFAULT_INVENTORY_CATEGORIES, purchaseTransactions: state.purchaseTransactions || saved.purchaseTransactions || [], supplierInventoryItemIds })); }
+export async function saveInventoryState(nextState) { const previous = await readInventoryState(); await syncItems(previous, nextState); await syncRecipes(previous, nextState); await syncSuppliers(previous, nextState); saveSupportState(nextState); window.dispatchEvent(new Event(INVENTORY_UPDATED_EVENT)); return readInventoryState(); }
+export function saveInventorySupportState(state) { saveSupportState(state); window.dispatchEvent(new Event(INVENTORY_UPDATED_EVENT)); }
+// Order stock is deducted/restored atomically by the set_order_status migration.
+export async function deductOrderRecipeStock() { throw new Error("Supabase orders deduct stock atomically when they enter Preparing."); }

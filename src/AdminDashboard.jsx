@@ -9,7 +9,6 @@ import {
   recordOrderStatus,
   saveOrders,
 } from "./data/orderStorage";
-import { deductOrderRecipeStock } from "./data/inventoryStorage";
 import { ImageWithSkeleton, Skeleton } from "./components/common/Skeleton";
 import { showConfirm, showError, showSuccess, showWarning } from "./utils/swal";
 import AdminMenuCatalog from "./components/admin/AdminMenuCatalog";
@@ -739,18 +738,6 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
         ? "Cancelled"
         : currentOrder.cancellationPreviousStatus || "Pending"
       : statusChange.status;
-    if (status === "Completed") {
-      try {
-        await deductOrderRecipeStock(currentOrder);
-      } catch (error) {
-        setStatusChangeError(
-          error instanceof Error
-            ? error.message
-            : "Recipe stock could not be deducted. The order was not completed.",
-        );
-        return;
-      }
-    }
     if (
       status === "Preparing" &&
       currentOrder.orderType === "Delivery" &&
