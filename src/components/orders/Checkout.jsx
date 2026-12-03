@@ -1,13 +1,15 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { formatMoney } from "../../data/menuData";
 import {
-  ADDRESSES_UPDATED_EVENT,
-  createAddressId,
   emptyAddress,
   formatAddress,
-  readSavedAddresses,
-  saveSavedAddresses,
 } from "../../data/addressStorage";
+import {
+  CUSTOMER_ADDRESS_ID,
+  makeCustomerAddress,
+  parseCustomerDeliveryAddress,
+  saveCustomerDeliveryAddress,
+} from "../../data/customerAddressService";
 import {
   DELIVERY_MUNICIPALITIES,
   DELIVERY_PROVINCE,
@@ -18,12 +20,12 @@ import {
 import gcashlogo from "../../assets/GCash_logo.svg";
 import { ImageWithSkeleton } from "../common/Skeleton";
 import {
-  showConfirm,
   showError,
   showSuccess,
   showWarning,
 } from "../../utils/swal";
 import { hasReusableOrderSubmissionProof } from "../../data/orderSubmissionService";
+import { useCustomerAuth } from "../../auth/customerAuthContext";
 
 const emptyCustomer = { name: "", phone: "", email: "" };
 const PAYMENT_PROOF_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -55,6 +57,7 @@ function Checkout({
   storeOpen = true,
   initialOrderType = "Pickup",
 }) {
+  const { customer: authCustomer, refreshCustomer } = useCustomerAuth();
   const [customer, setCustomer] = useState(readCustomer);
   const [orderType, setOrderType] = useState(initialOrderType);
   const [paymentMethod, setPaymentMethod] = useState("Cash");
@@ -62,38 +65,16 @@ function Checkout({
   const [referenceNumber, setReferenceNumber] = useState("");
   const [proof, setProof] = useState(null);
   const [error, setError] = useState("");
-  const [addresses, setAddresses] = useState(() =>
-    readSavedAddresses().filter(isDeliveryAddress),
-  );
-  const [selectedAddressId, setSelectedAddressId] = useState(
-    () =>
-      readSavedAddresses()
-        .filter(isDeliveryAddress)
-        .find((address) => address.isDefault)?.id || null,
-  );
   const [addressManagerOpen, setAddressManagerOpen] = useState(false);
   const [addressDraft, setAddressDraft] = useState(emptyAddress);
   const [addressError, setAddressError] = useState("");
+  const [addressSaving, setAddressSaving] = useState(false);
+  const [expectedDeliveryAddress, setExpectedDeliveryAddress] = useState(null);
 
-  const activeAddressId = addresses.some(
-    (address) => address.id === selectedAddressId,
-  )
-    ? selectedAddressId
-    : addresses.find((address) => address.isDefault)?.id ||
-      addresses[0]?.id ||
-      null;
-  const selectedAddress =
-    addresses.find((address) => address.id === activeAddressId) || null;
-  useEffect(() => {
-    const syncAddresses = () =>
-      setAddresses(readSavedAddresses().filter(isDeliveryAddress));
-    window.addEventListener(ADDRESSES_UPDATED_EVENT, syncAddresses);
-    window.addEventListener("storage", syncAddresses);
-    return () => {
-      window.removeEventListener(ADDRESSES_UPDATED_EVENT, syncAddresses);
-      window.removeEventListener("storage", syncAddresses);
-    };
-  }, []);
+  const selectedAddress = makeCustomerAddress(authCustomer?.delivery_address);
+  const addresses = selectedAddress ? [selectedAddress] : [];
+  const activeAddressId = selectedAddress ? CUSTOMER_ADDRESS_ID : null;
+  const legacyAddress = parseCustomerDeliveryAddress(authCustomer?.delivery_address).legacyText;
 
   const cashValue = Number(cashAmount || 0);
   const change = cashValue - subtotal;
@@ -108,6 +89,7 @@ function Checkout({
   };
   const startNewAddress = () => {
     setAddressError("");
+    setExpectedDeliveryAddress(authCustomer?.delivery_address ?? null);
     setAddressDraft({
       ...emptyAddress,
       regionCode: DELIVERY_REGION.code,
@@ -119,6 +101,7 @@ function Checkout({
   };
   const startEditAddress = (address) => {
     setAddressError("");
+    setExpectedDeliveryAddress(authCustomer?.delivery_address ?? null);
     setAddressDraft({
       ...emptyAddress,
       ...address,
@@ -156,7 +139,8 @@ function Checkout({
       barangay: selected?.name || "",
     }));
   };
-  const saveAddress = () => {
+  const saveAddress = async () => {
+    if (addressSaving) return;
     const required = [
       "region",
       "city",
@@ -183,28 +167,15 @@ function Checkout({
       );
       return;
     }
-    const location = { ...candidate };
-    delete location.fullName;
-    delete location.phone;
     const wasEditing = Boolean(addressDraft.id);
-    const address = {
-      ...location,
-      isPsgcVerified: true,
-      id: addressDraft.id || createAddressId(),
-      updatedAt: new Date().toISOString(),
-    };
-    const nextAddresses = addresses.some((item) => item.id === address.id)
-      ? addresses.map((item) => (item.id === address.id ? address : item))
-      : [...addresses, address];
-    const currentDefaultId = addresses.find((item) => item.isDefault)?.id;
-    const defaultId =
-      address.isDefault || !currentDefaultId ? address.id : currentDefaultId;
-    const withDefault = nextAddresses.map((item) => ({
-      ...item,
-      isDefault: item.id === defaultId,
-    }));
+    setAddressSaving(true);
     try {
-      saveSavedAddresses(withDefault);
+      await saveCustomerDeliveryAddress(candidate, expectedDeliveryAddress);
+      await refreshCustomer();
+      setAddressDraft(emptyAddress);
+      setExpectedDeliveryAddress(null);
+      setAddressError("");
+      showSuccess(wasEditing ? "Address updated successfully" : "Address added successfully");
     } catch (saveError) {
       const message =
         saveError instanceof Error
@@ -213,69 +184,9 @@ function Checkout({
       setAddressError(message);
       showError("Address could not be saved", "Please try again.");
       return;
+    } finally {
+      setAddressSaving(false);
     }
-    setAddresses(withDefault);
-    setSelectedAddressId(address.id);
-    setAddressDraft(emptyAddress);
-    setAddressError("");
-    showSuccess(
-      wasEditing
-        ? "Address updated successfully"
-        : "Address added successfully",
-    );
-  };
-  const setDefaultAddress = (id) => {
-    const nextAddresses = addresses.map((address) => ({
-      ...address,
-      isDefault: address.id === id,
-    }));
-    try {
-      saveSavedAddresses(nextAddresses);
-    } catch (saveError) {
-      const message =
-        saveError instanceof Error
-          ? saveError.message
-          : "The default address could not be updated.";
-      setAddressError(message);
-      showError("Default address could not be updated", "Please try again.");
-      return;
-    }
-    setAddresses(nextAddresses);
-    setSelectedAddressId(id);
-    showSuccess("Default address updated");
-  };
-  const deleteAddress = async (address) => {
-    if (address.id === activeAddressId) {
-      setAddressError(
-        "Select another address before deleting the address used for this checkout.",
-      );
-      return;
-    }
-    const result = await showConfirm({
-      title: "Remove this address?",
-      text: "Are you sure you want to delete this saved address?",
-      confirmText: "Yes, remove",
-      cancelText: "Keep address",
-    });
-    if (!result.isConfirmed) return;
-    const remaining = addresses.filter((item) => item.id !== address.id);
-    const nextAddresses =
-      address.isDefault && remaining.length
-        ? remaining.map((item, index) => ({ ...item, isDefault: index === 0 }))
-        : remaining;
-    try {
-      saveSavedAddresses(nextAddresses);
-    } catch (saveError) {
-      const message =
-        saveError instanceof Error
-          ? saveError.message
-          : "The address could not be deleted.";
-      setAddressError(message);
-      showError("Address could not be deleted", "Please try again.");
-      return;
-    }
-    setAddresses(nextAddresses);
-    showSuccess("Address deleted successfully");
   };
   const handleProof = (event) => {
     const file = event.target.files?.[0];
@@ -327,10 +238,10 @@ function Checkout({
       selectedAddress &&
       !isDeliveryAddress(selectedAddress)
     ) {
-      setError("Delivery locations are limited to Sipocot, Camarines Sur.");
+      setError("Delivery locations are limited to Sipocot, Lupi, or Libmanan, Camarines Sur.");
       showWarning(
         "Location not available",
-        "Delivery is only available in Sipocot, Camarines Sur.",
+        "Delivery is only available in Sipocot, Lupi, or Libmanan, Camarines Sur.",
       );
       return;
     }
@@ -540,11 +451,10 @@ function Checkout({
                 </div>
               ) : (
                 <div className="mt-4 rounded-xl border border-dashed border-[#E63946]/50 bg-[#E63946]/5 p-5 text-center">
-                  <p className="font-extrabold text-[#F5F5F5]">
-                    No saved delivery address
-                  </p>
+                  <p className="font-extrabold text-[#F5F5F5]">{legacyAddress ? "Legacy delivery address" : "No saved delivery address"}</p>
+                  {legacyAddress && <p className="mt-2 text-sm text-[#D1D1D6]">{legacyAddress}</p>}
                   <p className="mt-1 text-sm text-[#A1A1AA]">
-                    Add an address to continue with delivery.
+                    {legacyAddress ? "Save a verified structured address before continuing with delivery." : "Add an address to continue with delivery."}
                   </p>
                   <button
                     type="button"
@@ -795,7 +705,6 @@ function Checkout({
                     <button
                       type="button"
                       onClick={() => {
-                        setSelectedAddressId(address.id);
                         setAddressManagerOpen(false);
                       }}
                       className="w-full text-left"
@@ -832,25 +741,10 @@ function Checkout({
                     <div className="mt-3 flex flex-wrap gap-2 border-t border-white/10 pt-3">
                       <button
                         type="button"
-                        onClick={() => setDefaultAddress(address.id)}
-                        disabled={address.isDefault}
-                        className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-bold text-[#F5F5F5] disabled:cursor-default disabled:opacity-50"
-                      >
-                        Set as Default
-                      </button>
-                      <button
-                        type="button"
                         onClick={() => startEditAddress(address)}
                         className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-bold text-[#F5F5F5] hover:bg-[#15151C]"
                       >
                         Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteAddress(address)}
-                        className="rounded-lg border border-red-400/30 px-3 py-1.5 text-xs font-bold text-red-300 hover:bg-red-500/10"
-                      >
-                        Delete
                       </button>
                     </div>
                   </article>
@@ -860,7 +754,7 @@ function Checkout({
                   onClick={startNewAddress}
                   className="w-full rounded-xl border border-dashed border-[#E63946]/60 px-4 py-3 text-sm font-extrabold text-[#FF8B93] hover:bg-[#E63946]/10"
                 >
-                  + Add New Address
+                   + Add Address
                 </button>
               </div>
             )}
@@ -1016,9 +910,10 @@ function Checkout({
                     <button
                       type="button"
                       onClick={saveAddress}
+                      disabled={addressSaving}
                       className="rounded-xl bg-[#E63946] px-4 py-2.5 text-sm font-extrabold text-white hover:bg-[#C92D3A]"
                     >
-                      Save Address
+                      {addressSaving ? "Saving..." : "Save Address"}
                     </button>
                   </div>
                 </div>

@@ -2,5 +2,8 @@
 [functions.customer-order-submission]
 verify_jwt = true
 
+[functions.customer-address-management]
+verify_jwt = true
+
 [functions.employee-order-management]
 verify_jwt = true
