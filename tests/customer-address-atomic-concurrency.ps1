@@ -158,6 +158,7 @@ $sessionASql = Join-Path $tempDirectory 'session-a.sql'
 $sessionBSql = Join-Path $tempDirectory 'session-b.sql'
 $snapshotSql = Join-Path $tempDirectory 'snapshot.sql'
 $blockingSql = Join-Path $tempDirectory 'blocking.sql'
+$finalStateSql = Join-Path $tempDirectory 'final-state.sql'
 $cleanupSql = Join-Path $tempDirectory 'cleanup.sql'
 $sessionAOutput = Join-Path $tempDirectory 'session-a.out'
 $sessionBOutput = Join-Path $tempDirectory 'session-b.out'
@@ -228,6 +229,19 @@ select exists (
      and blocked.query ilike '%update_customer_delivery_address_atomic%'
      and blocking.xact_start is not null
 );
+"@)
+    [System.IO.File]::WriteAllText($finalStateSql, @"
+\set ON_ERROR_STOP on
+set role service_role;
+select json_build_object(
+  'row_count', count(*),
+  'is_null', coalesce(bool_or(delivery_address is null), false),
+  'matches_winner', coalesce(bool_and(delivery_address is not distinct from :'address_a'::text), false),
+  'matches_loser', coalesce(bool_or(delivery_address is not distinct from :'address_b'::text), false)
+)::text
+from public.customer
+where customer_id = :'customer_id'::uuid
+  and auth_user_id = :'auth_user_id'::uuid;
 "@)
     [System.IO.File]::WriteAllText($cleanupSql, @"
 \set ON_ERROR_STOP on
@@ -321,6 +335,19 @@ commit;
     $bSucceeded = Get-SingleBooleanResult -Output $resultB.Output -SessionName 'Session B'
     if ($resultA.ExitCode -ne 0 -or $resultB.ExitCode -ne 0) { throw "A psql session failed. A=$($resultA.ErrorOutput) B=$($resultB.ErrorOutput)" }
     if (-not ($aSucceeded -xor $bSucceeded) -or -not $aSucceeded -or $bSucceeded) { throw 'Expected Session A=true and Session B=false.' }
+
+    $finalStateVariables = $baseVariables.Clone(); $finalStateVariables.address_a = $addressA; $finalStateVariables.address_b = $addressB
+    $finalState = New-PsqlProcess -ScriptPath $finalStateSql -OutputPath (Join-Path $tempDirectory 'final-state.out') -Variables $finalStateVariables
+    $finalStateResult = Complete-PsqlProcess -Session $finalState -TimeoutSeconds $ConnectionStartupTimeoutSeconds -SessionName 'Final-state verification'
+    if ($finalStateResult.ExitCode -ne 0) { throw 'Final-state verification query failed.' }
+    $finalStateRows = @($finalStateResult.Output -split "\r?\n" | Where-Object { $_.Trim() -ne '' })
+    if ($finalStateRows.Count -ne 1) { throw 'Final-state verification did not return exactly one result.' }
+    $finalStateData = $finalStateRows[0] | ConvertFrom-Json
+    if ([int]$finalStateData.row_count -ne 1) { throw 'Final-state verification found an unexpected customer row count.' }
+    if ([bool]$finalStateData.is_null) { throw 'Final-state verification found a NULL delivery address.' }
+    if ([bool]$finalStateData.matches_loser) { throw 'Final-state verification found the losing address persisted.' }
+    if (-not [bool]$finalStateData.matches_winner) { throw 'Final-state verification found an unexpected delivery address.' }
+
     Write-Output 'PASS: Session B was observed blocked by Session A; exactly one update succeeded.'
 }
 finally {
