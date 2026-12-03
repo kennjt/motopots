@@ -741,7 +741,7 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
       : statusChange.status;
     if (status === "Completed") {
       try {
-        deductOrderRecipeStock(currentOrder);
+        await deductOrderRecipeStock(currentOrder);
       } catch (error) {
         setStatusChangeError(
           error instanceof Error
