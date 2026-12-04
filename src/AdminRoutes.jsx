@@ -11,6 +11,7 @@ import AdminWorkspace from "./components/admin/AdminWorkspace";
 import AdminInventoryOverview from "./components/inventory/AdminInventoryOverview";
 import AdminInventoryManagement from "./components/inventory/AdminInventoryManagement";
 import AdminExpenses from "./components/admin/AdminExpenses";
+import AdminSalesReports from "./components/admin/AdminSalesReports";
 import { useEmployeeAuth } from "./auth/employeeAuthContext";
 
 const ownerOnlyPaths = new Set([
@@ -264,7 +265,7 @@ function AdminRoutes() {
           path="sales-reports"
           element={
             <RoleGuard path="sales-reports">
-              <AdminDashboard embedded page="sales-reports" showPageHeading={false} />
+              <AdminSalesReports />
             </RoleGuard>
           }
         />
