@@ -7,3 +7,6 @@ verify_jwt = true
 
 [functions.employee-order-management]
 verify_jwt = true
+
+[functions.employee-expense-management]
+verify_jwt = true

@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { readEmployees } from "../../data/adminSettingsStorage";
 import {
-  deleteExpense,
-  EXPENSES_UPDATED_EVENT,
-  readExpenses,
-  saveExpense,
-} from "../../data/expensesStorage";
+  deleteDatabaseExpense,
+  getExpenseReceiptUrl,
+  listExpenseEmployees,
+  listExpenses,
+  saveDatabaseExpense,
+} from "../../data/expenseService";
 import { formatMoney } from "../../data/menuData";
 import { showConfirm, showSuccess } from "../../utils/swal";
 import { Skeleton } from "../common/Skeleton";
@@ -43,32 +43,6 @@ function localDateValue(date = new Date()) {
       .map(({ type, value }) => [type, value]),
   );
   return `${parts.year}-${parts.month}-${parts.day}`;
-}
-
-function createId() {
-  return (
-    globalThis.crypto?.randomUUID?.() ||
-    `expense-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  );
-}
-
-function readReceiptFile(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result !== "string") {
-        reject(new Error("The receipt could not be read."));
-        return;
-      }
-      resolve({
-        name: file.name,
-        type: file.type,
-        dataUrl: reader.result,
-      });
-    };
-    reader.onerror = () => reject(new Error("The receipt could not be read."));
-    reader.readAsDataURL(file);
-  });
 }
 
 function formatExpenseDate(value) {
@@ -112,7 +86,7 @@ export default function AdminExpenses() {
     let active = true;
     const loadExpenses = async () => {
       try {
-        const saved = await readExpenses();
+        const saved = await listExpenses();
         if (active) {
           setExpenses(
             saved.sort((left, right) => right.date.localeCompare(left.date)),
@@ -131,7 +105,7 @@ export default function AdminExpenses() {
     };
     const loadSavedEmployees = async () => {
       try {
-        const saved = await readEmployees();
+        const saved = await listExpenseEmployees();
         if (active) {
           setEmployees(saved);
           setEmployeeLoadError("");
@@ -146,13 +120,10 @@ export default function AdminExpenses() {
         }
       }
     };
-    const syncExpenses = () => loadExpenses();
     loadExpenses();
     loadSavedEmployees();
-    window.addEventListener(EXPENSES_UPDATED_EVENT, syncExpenses);
     return () => {
       active = false;
-      window.removeEventListener(EXPENSES_UPDATED_EVENT, syncExpenses);
     };
   }, []);
 
@@ -166,9 +137,10 @@ export default function AdminExpenses() {
   };
 
   const openEditExpense = (expense) => {
-    const hasEmployee = employees.some(
-      (employee) => employee.id === expense.employeeId,
-    );
+    if (expense.supplierId) {
+      setSaveError("Supplier-linked expenses cannot be edited here.");
+      return;
+    }
     setEditingExpense(expense);
     setDraft({
       category: categories.includes(expense.category)
@@ -178,10 +150,9 @@ export default function AdminExpenses() {
         ? ""
         : expense.category,
       amount: String(expense.amount),
-      description: expense.description,
+      description: expense.description ?? "",
       date: expense.date,
-      employeeId: hasEmployee ? expense.employeeId : "manual",
-      employeeName: expense.employeeName || "",
+      employeeId: expense.employeeId || "",
     });
     setReceiptFile(null);
     setRemoveReceipt(false);
@@ -195,8 +166,8 @@ export default function AdminExpenses() {
     const category = (
       draft.category === "Other" ? draft.customCategory : draft.category
     ).trim();
+    const description = typeof draft.description === "string" ? draft.description.trim() : "";
     const employee = employees.find((item) => item.id === draft.employeeId);
-    const employeeName = employee?.name || draft.employeeName.trim();
     if (!category) {
       setFormError("Choose or enter an expense category.");
       return;
@@ -205,7 +176,7 @@ export default function AdminExpenses() {
       setFormError("Enter an amount greater than zero.");
       return;
     }
-    if (!draft.description.trim()) {
+    if (!description) {
       setFormError("Enter a description for this expense.");
       return;
     }
@@ -213,8 +184,8 @@ export default function AdminExpenses() {
       setFormError("Choose the expense date.");
       return;
     }
-    if (!employeeName) {
-      setFormError("Select or enter the responsible employee.");
+    if (!employee) {
+      setFormError("Select the responsible employee.");
       return;
     }
 
@@ -222,31 +193,18 @@ export default function AdminExpenses() {
     setFormError("");
     setSaveError("");
     try {
-      const receipt = receiptFile
-        ? await readReceiptFile(receiptFile)
-        : removeReceipt
-          ? null
-          : editingExpense?.receipt || null;
-      const now = new Date().toISOString();
       const nextExpense = {
-        id: editingExpense?.id || createId(),
+        id: editingExpense?.id,
         category,
         amount,
-        description: draft.description.trim(),
+        description,
         date: draft.date,
-        employeeId: employee?.id || "",
-        employeeName,
-        receipt,
-        createdAt: editingExpense?.createdAt || now,
-        updatedAt: now,
+        employeeId: employee.id,
+        supplierId: editingExpense?.supplierId || null,
       };
-      await saveExpense(nextExpense);
-      setExpenses((current) =>
-        [
-          nextExpense,
-          ...current.filter((item) => item.id !== nextExpense.id),
-        ].sort((left, right) => right.date.localeCompare(left.date)),
-      );
+      const savedExpense = await saveDatabaseExpense(nextExpense, { receiptFile, removeReceipt });
+      setExpenses((current) => [savedExpense, ...current.filter((item) => item.id !== savedExpense.id)].sort((left, right) => right.date.localeCompare(left.date)));
+      setSaveError(savedExpense.cleanupPending ? "Expense saved, but old receipt cleanup is pending." : "");
       setEditorOpen(false);
       showSuccess(editingExpense ? "Expense updated" : "Expense recorded");
     } catch (error) {
@@ -268,13 +226,17 @@ export default function AdminExpenses() {
       cancelText: "Keep expense",
     });
     if (!result.isConfirmed) return;
+    if (expense.supplierId) {
+      setSaveError("Supplier-linked expenses cannot be deleted here.");
+      return;
+    }
     try {
-      await deleteExpense(expense.id);
+      const result = await deleteDatabaseExpense(expense.id);
       setExpenses((current) =>
         current.filter((item) => item.id !== expense.id),
       );
       showSuccess("Expense deleted");
-      setSaveError("");
+      setSaveError(result.cleanupPending ? "Expense deleted, but receipt cleanup is pending." : "");
     } catch (error) {
       setSaveError(
         error instanceof Error
@@ -312,8 +274,8 @@ export default function AdminExpenses() {
           role="alert"
           className="m-0 rounded-xl bg-amber-400/10 p-3 text-sm text-amber-200"
         >
-          Employee records could not be loaded; enter the responsible employee
-          manually. {employeeLoadError}
+          Employee records could not be loaded; a valid employee selection is
+          required. {employeeLoadError}
         </p>
       )}
 
@@ -377,23 +339,19 @@ export default function AdminExpenses() {
                   <td className="px-4 py-3">{expense.employeeName}</td>
                   <td className="px-4 py-3">
                     {expense.receipt ? (
-                      <a
-                        href={expense.receipt.dataUrl}
-                        download={expense.receipt.name}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="font-bold text-[#FF727D] underline"
-                      >
+                      <button type="button" onClick={async () => {
+                        try { window.open(await getExpenseReceiptUrl(expense.id), "_blank", "noopener,noreferrer"); } catch (error) { setSaveError(error instanceof Error ? error.message : "The receipt could not be opened."); }
+                      }} className="font-bold text-[#FF727D] underline">
                         {expense.receipt.name}
-                      </a>
+                      </button>
                     ) : (
                       <span className="text-[#777781]">—</span>
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    {expense.purchaseId ? (
+                    {expense.supplierId ? (
                       <span className="block text-right text-[11px] text-[#777781]">
-                        Supplier purchase
+                        Supplier-linked expense
                       </span>
                     ) : (
                       <div className="flex justify-end gap-2">
@@ -542,7 +500,7 @@ export default function AdminExpenses() {
                       }))
                     }
                     className={inputClass}
-                    required={draft.employeeId !== "manual"}
+                    required
                   >
                     <option value="">Select an employee</option>
                     {employees.map((employee) => (
@@ -550,27 +508,10 @@ export default function AdminExpenses() {
                         {employee.name}
                       </option>
                     ))}
-                    <option value="manual">Enter another name</option>
                   </select>
                 </label>
               )}
-              {(!employees.length || draft.employeeId === "manual") && (
-                <label className="block text-xs font-bold text-[#A1A1AA]">
-                  Responsible employee
-                  <input
-                    value={draft.employeeName}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        employeeName: event.target.value,
-                      }))
-                    }
-                    className={inputClass}
-                    maxLength="120"
-                    required
-                  />
-                </label>
-              )}
+              {!employees.length && <p className="m-0 text-xs text-amber-200">No active employee records are available.</p>}
               <label className="block text-xs font-bold text-[#A1A1AA]">
                 Receipt{" "}
                 <span className="font-normal text-[#777781]">

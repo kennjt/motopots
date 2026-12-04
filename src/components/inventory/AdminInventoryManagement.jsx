@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { formatMoney } from "../../data/menuData";
 import {
@@ -7,7 +7,7 @@ import {
   saveInventoryState,
 } from "../../data/inventoryStorage";
 import { readEmployees } from "../../data/adminSettingsStorage";
-import { deleteExpense, saveExpense } from "../../data/expensesStorage";
+import { deleteDatabaseExpense, listExpenseEmployees, saveDatabaseExpense } from "../../data/expenseService";
 import { showConfirm, showSuccess } from "../../utils/swal";
 import { Skeleton } from "../common/Skeleton";
 
@@ -1198,7 +1198,35 @@ function SuppliersPage({ state }) {
   const [purchaseDraft, setPurchaseDraft] = useState(null);
   const [purchaseError, setPurchaseError] = useState("");
   const [savingPurchase, setSavingPurchase] = useState(false);
+  const [expenseEmployees, setExpenseEmployees] = useState([]);
+  const [employeeLoading, setEmployeeLoading] = useState(true);
+  const [employeeLoadError, setEmployeeLoadError] = useState("");
+  const employeeRequestActive = useRef(false);
+  const [employeeLoadAttempt, setEmployeeLoadAttempt] = useState(0);
   const { data, save } = state;
+
+  useEffect(() => {
+    if (employeeRequestActive.current) return undefined;
+    employeeRequestActive.current = true;
+    setEmployeeLoading(true);
+    listExpenseEmployees()
+      .then((employees) => {
+        setExpenseEmployees(employees);
+        setEmployeeLoadError("");
+      })
+      .catch((error) => {
+        setExpenseEmployees([]);
+        setEmployeeLoadError(error instanceof Error ? error.message : "Unable to load receiving employees.");
+      })
+      .finally(() => {
+        employeeRequestActive.current = false;
+        setEmployeeLoading(false);
+      });
+  }, [employeeLoadAttempt]);
+
+  const retryEmployeeLoad = () => {
+    if (!employeeRequestActive.current) setEmployeeLoadAttempt((attempt) => attempt + 1);
+  };
 
   const openNewSupplier = () => {
     setEditingId(null);
@@ -1235,7 +1263,7 @@ function SuppliersPage({ state }) {
     setPurchaseDraft({
       date: getLocalDateInputValue(),
       reference: "",
-      receivedBy: "",
+      receivingEmployeeId: "",
       items: [{
         ingredientId: linkedItems[0].id,
         quantity: "",
@@ -1256,9 +1284,9 @@ function SuppliersPage({ state }) {
       setPurchaseError("This supplier is no longer available. Reload the page and try again.");
       return;
     }
-    const receivedBy = purchaseDraft.receivedBy.trim();
-    if (!receivedBy || !purchaseDraft.date) {
-      setPurchaseError("Enter who received the purchase and choose its date.");
+    const receivingEmployee = expenseEmployees.find((employee) => employee.id === purchaseDraft.receivingEmployeeId);
+    if (!receivingEmployee || !purchaseDraft.date) {
+      setPurchaseError("Select the employee who received the purchase and choose its date.");
       return;
     }
 
@@ -1299,7 +1327,6 @@ function SuppliersPage({ state }) {
 
     const now = new Date().toISOString();
     const purchaseId = crypto.randomUUID();
-    const expenseId = `purchase-${purchaseId}`;
     const reference = purchaseDraft.reference.trim();
     const description = `Supplier purchase from ${supplier.name}${reference ? ` · Ref ${reference}` : ""}`;
     const purchase = {
@@ -1308,7 +1335,7 @@ function SuppliersPage({ state }) {
       supplierName: supplier.name,
       date: purchaseDraft.date,
       reference,
-      receivedBy,
+      receivedBy: receivingEmployee.name,
       total,
       items: [...quantities.values()].map(({ ingredient, quantity, total: lineTotal }) => ({
         ingredientId: ingredient.id,
@@ -1318,27 +1345,25 @@ function SuppliersPage({ state }) {
         unitCost: lineTotal / quantity,
         total: lineTotal,
       })),
-      expenseId,
+      expenseId: null,
       createdAt: now,
     };
     const expense = {
-      id: expenseId,
       category: "Food & Ingredients",
       amount: total,
       description,
       date: purchase.date,
-      employeeId: "",
-      employeeName: receivedBy,
-      receipt: null,
-      purchaseId,
-      createdAt: now,
+      employeeId: receivingEmployee.id,
+      supplierId: supplier.id,
       updatedAt: now,
     };
 
     setSavingPurchase(true);
     setPurchaseError("");
+    let savedExpense = null;
     try {
-      await saveExpense(expense);
+      savedExpense = await saveDatabaseExpense(expense);
+      purchase.expenseId = savedExpense.id;
       const latestData = await readInventoryState();
       const latestQuantities = new Map(
         [...quantities].map(([ingredientId, line]) => {
@@ -1366,10 +1391,10 @@ function SuppliersPage({ state }) {
           afterStock,
           reason: description,
           date: purchase.date,
-          responsibleEmployeeName: receivedBy,
+          responsibleEmployeeName: receivingEmployee.name,
           supplierId: supplier.id,
           purchaseId,
-          expenseId,
+          expenseId: savedExpense.id,
           unitCost: lineTotal / quantity,
           createdAt: now,
         };
@@ -1392,7 +1417,7 @@ function SuppliersPage({ state }) {
         purchaseTransactions: [purchase, ...latestData.purchaseTransactions],
       };
       if (!(await save(nextData))) {
-        await deleteExpense(expenseId);
+        await deleteDatabaseExpense(savedExpense.id);
         setPurchaseError("Stock could not be received; the purchase expense was rolled back. Check the inventory error above and retry.");
         return;
       }
@@ -1402,7 +1427,7 @@ function SuppliersPage({ state }) {
     } catch (purchaseSaveError) {
       let cleanupError = "";
       try {
-        await deleteExpense(expenseId);
+        if (savedExpense?.id) await deleteDatabaseExpense(savedExpense.id);
       } catch (error) {
         cleanupError = error instanceof Error ? error.message : "The purchase expense could not be rolled back.";
       }
@@ -1498,9 +1523,13 @@ function SuppliersPage({ state }) {
           Add supplier
         </button>
       </div>
+      {employeeLoading && <p className="m-0 rounded-xl bg-white/[0.04] p-3 text-sm text-[#D1D1D6]">Loading receiving employees…</p>}
+      {employeeLoadError && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-400/10 p-3 text-sm text-amber-200"><span>Receiving employees could not be loaded: {employeeLoadError}</span><button type="button" onClick={retryEmployeeLoad} disabled={employeeLoading} className={secondaryButtonClass}>Retry</button></div>}
+      {!employeeLoading && !employeeLoadError && expenseEmployees.length === 0 && <p className="m-0 rounded-xl bg-amber-400/10 p-3 text-sm text-amber-200">No active employees are available to receive purchases.</p>}
       {data.suppliers.length === 0 ? (
         <EmptyState>No suppliers added yet.</EmptyState>
       ) : (
+        <>
         <div className="grid gap-3 lg:grid-cols-2">
           {data.suppliers.map((supplier) => (
             <article
@@ -1522,7 +1551,7 @@ function SuppliersPage({ state }) {
                   <button
                     type="button"
                     onClick={() => openSupplierPurchase(supplier)}
-                    disabled={!(supplier.inventoryItemIds || []).some((id) =>
+                    disabled={employeeLoading || Boolean(employeeLoadError) || expenseEmployees.length === 0 || !(supplier.inventoryItemIds || []).some((id) =>
                       data.items.some((item) => item.id === id),
                     )}
                     className={secondaryButtonClass}
@@ -1601,6 +1630,7 @@ function SuppliersPage({ state }) {
             </article>
           ))}
         </div>
+        </>
       )}
       {editorOpen && (
         <EditorModal
@@ -1738,15 +1768,17 @@ function SuppliersPage({ state }) {
             </div>
             <label className="block text-xs font-bold text-[#A1A1AA]">
               Received by
-              <input
-                value={purchaseDraft.receivedBy}
+              <select
+                value={purchaseDraft.receivingEmployeeId}
                 onChange={(event) =>
-                  setPurchaseDraft((current) => ({ ...current, receivedBy: event.target.value }))
+                  setPurchaseDraft((current) => ({ ...current, receivingEmployeeId: event.target.value }))
                 }
                 className={inputClass}
-                maxLength="120"
                 required
-              />
+              >
+                <option value="">Select an employee</option>
+                {expenseEmployees.map((employee) => <option key={employee.id} value={employee.id}>{employee.name}</option>)}
+              </select>
             </label>
             <div className="space-y-3">
               <div className="flex items-center justify-between">
