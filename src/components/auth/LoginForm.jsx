@@ -3,6 +3,7 @@ import { useState } from "react";
 import { showError, showSuccess } from "../../utils/swal";
 import { supabase } from "../../utils/supabase";
 import { customerSupabase } from "../../utils/customerSupabase";
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "../../utils/supabaseConfig";
 
 function LoginForm({
   role,
@@ -57,11 +58,11 @@ function LoginForm({
       setIsLoading(true);
       try {
         const response = await fetch(
-          "https://qiggtwvpkkurjqflshtm.supabase.co/functions/v1/employee-login",
+          `${SUPABASE_URL}/functions/v1/employee-login`,
           {
             method: "POST",
             headers: {
-              apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+              apikey: SUPABASE_PUBLISHABLE_KEY,
               "content-type": "application/json",
             },
             body: JSON.stringify({ username, password: formData.password }),

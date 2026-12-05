@@ -1,4 +1,7 @@
 # Edge Functions that require an authenticated Supabase JWT.
+[functions.employee-login]
+verify_jwt = false
+
 [functions.customer-order-submission]
 verify_jwt = true
 

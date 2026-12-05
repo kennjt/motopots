@@ -11,8 +11,23 @@ export const DELIVERY_STATUS_TRANSITIONS = Object.freeze({
   Delivered: null,
 });
 
+export const ORDER_STATUS_TRANSITIONS = Object.freeze({
+  Pending: ["Pending Confirmation", "Cancelled"],
+  "Pending Confirmation": ["Preparing", "Cancelled"],
+  Preparing: ["Ready for Pickup", "Completed", "Cancelled"],
+  "Ready for Pickup": ["Completed"],
+  Completed: [],
+  Cancelled: [],
+});
+
 export function getNextDeliveryStatus(status) {
   return DELIVERY_STATUS_TRANSITIONS[status] || null;
+}
+
+export function getNextEmployeeOrderStatuses(status) {
+  return Object.prototype.hasOwnProperty.call(ORDER_STATUS_TRANSITIONS, status)
+    ? ORDER_STATUS_TRANSITIONS[status]
+    : [];
 }
 
 export function getNextEmployeeDeliveryStatus(order) {
@@ -211,12 +226,27 @@ export async function setEmployeeOrderStatus(orderId, status) {
   if (!orderId || typeof status !== "string" || !status.trim()) {
     throw new Error("A valid order status is required.");
   }
-  const { data, error } = await invokeEmployeeOrderManagement({
+  const result = await invokeEmployeeOrderManagement({
     action: "set_order_status",
     orderId,
     status: status.trim(),
   });
-  if (error) throw new Error(data?.error || "The order status could not be saved. Please try again.");
+  const { data, error } = result;
+  if (error) {
+    const payload = await getErrorPayload(result);
+    const message = typeof payload?.error === "string"
+      ? payload.error
+      : data?.error || "The order status could not be saved. Please try again.";
+    if (import.meta.env.DEV) {
+      console.error("Employee order status update failed", {
+        status: getFunctionStatus(result),
+        code: error.code,
+        message: error.message,
+        responseMessage: payload?.error,
+      });
+    }
+    throw new Error(message);
+  }
   if (!data?.success || !data.order) {
     throw new Error(data?.error || "The order status could not be saved.");
   }

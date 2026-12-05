@@ -1,4 +1,9 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  getAllowedOrigins,
+  getCorsHeaders,
+  isOriginAllowed,
+} from "../_shared/cors.ts";
 
 const requiredEnv = (name: string) => {
   const value = Deno.env.get(name)?.trim();
@@ -19,19 +24,16 @@ const namedKey = (jsonName: string, legacyName: string) => {
 
 const supabaseUrl = requiredEnv("SUPABASE_URL");
 const serviceRoleKey = namedKey("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
-const allowedOrigins = requiredEnv("EMPLOYEE_ORDER_ALLOWED_ORIGINS").split(",").map((value) => value.trim()).filter(Boolean);
+const allowedOrigins = getAllowedOrigins(
+  requiredEnv("EMPLOYEE_ORDER_ALLOWED_ORIGINS"),
+);
 const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
 
-const headers = (request: Request) => ({
-  "content-type": "application/json; charset=utf-8",
-  "cache-control": "no-store",
-  ...(request.headers.get("origin") && allowedOrigins.includes(request.headers.get("origin")!)
-    ? { "access-control-allow-origin": request.headers.get("origin")! }
-    : {}),
-  "access-control-allow-headers": "authorization, apikey, content-type, x-client-info, x-supabase-api-version",
-  "access-control-allow-methods": "POST, OPTIONS",
-  vary: "Origin",
-});
+const headers = (request: Request) =>
+  getCorsHeaders(request, allowedOrigins, {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+  });
 
 const respond = (request: Request, status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { status, headers: headers(request) });
@@ -133,8 +135,7 @@ function logDeliveryStatusFailure(error: unknown) {
 }
 
 async function handle(request: Request) {
-  const origin = request.headers.get("origin");
-  if (origin && !allowedOrigins.includes(origin)) return respond(request, 403, { error: "Origin is not allowed." });
+  if (!isOriginAllowed(request, allowedOrigins)) return respond(request, 403, { error: "Origin is not allowed." });
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: headers(request) });
   if (request.method !== "POST") return respond(request, 405, { error: "Method not allowed." });
 

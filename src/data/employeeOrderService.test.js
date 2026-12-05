@@ -185,6 +185,63 @@ describe("employee order session recovery", () => {
   });
 });
 
+describe("employee order status updates", () => {
+  const orderId = "11111111-1111-4111-8111-111111111111";
+
+  it("allows completion only from the backend-approved prior statuses", async () => {
+    const { getNextEmployeeOrderStatuses } = await importService();
+
+    expect(getNextEmployeeOrderStatuses("Preparing")).toContain("Completed");
+    expect(getNextEmployeeOrderStatuses("Ready for Pickup")).toEqual(["Completed"]);
+    expect(getNextEmployeeOrderStatuses("Pending")).not.toContain("Completed");
+    expect(getNextEmployeeOrderStatuses("Pending Confirmation")).not.toContain("Completed");
+  });
+
+  it("submits a Completed status and returns the saved order", async () => {
+    const order = {
+      orderId,
+      orderStatus: "Completed",
+      completedAt: "2026-12-05T12:00:00.000Z",
+    };
+    supabaseMock.functions.invoke.mockResolvedValueOnce(response(200, {
+      success: true,
+      order,
+    }));
+
+    const { setEmployeeOrderStatus } = await importService();
+
+    await expect(setEmployeeOrderStatus(orderId, "Completed")).resolves.toEqual(order);
+    expect(supabaseMock.functions.invoke).toHaveBeenCalledWith(
+      "employee-order-management",
+      { body: { action: "set_order_status", orderId, status: "Completed" } },
+    );
+  });
+
+  it("surfaces and logs the safe backend reason for a failed Completed update", async () => {
+    const reason = "That order status transition is not allowed.";
+    supabaseMock.functions.invoke.mockResolvedValueOnce(response(400, null, {
+      code: "HTTP_400",
+      message: "Edge Function returned a non-2xx status code",
+      context: new Response(JSON.stringify({ error: reason }), {
+        status: 400,
+        headers: { "content-type": "application/json" },
+      }),
+    }));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const { setEmployeeOrderStatus } = await importService();
+
+    await expect(setEmployeeOrderStatus(orderId, "Completed")).rejects.toThrow(reason);
+    if (import.meta.env.DEV) {
+      expect(log).toHaveBeenCalledWith("Employee order status update failed", expect.objectContaining({
+        status: 400,
+        responseMessage: reason,
+      }));
+    }
+    log.mockRestore();
+  });
+});
+
 describe("employee payment history", () => {
   const orderId = "11111111-1111-4111-8111-111111111111";
   const paymentHistory = [

@@ -31,6 +31,7 @@ import {
   markEmployeeCashPaymentPaid,
   resolveEmployeeCancellation,
   resolveEmployeeGcashPayment,
+  getNextEmployeeOrderStatuses,
   setEmployeeOrderStatus,
   setEmployeeDeliveryStatus,
   setOrderDeliveryFee,
@@ -300,7 +301,10 @@ function formatOrderType(orderType) {
 
 function getUpdateStatusOptions(order) {
   if (order?.orderType === "Delivery") return deliveryStatuses;
-  if (order?.orderType === "Dine-in" || order?.orderType === "Pickup") return orderStatuses;
+  if (order?.orderType === "Dine-in" || order?.orderType === "Pickup") {
+    const currentStatus = getOrderStatus(order);
+    return [currentStatus, ...getNextEmployeeOrderStatuses(currentStatus)];
+  }
   return null;
 }
 

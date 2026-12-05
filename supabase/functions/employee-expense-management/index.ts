@@ -1,4 +1,10 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  createCorsPreflightResponse,
+  getAllowedOrigins,
+  getCorsHeaders,
+  isOriginAllowed,
+} from "../_shared/cors.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -12,10 +18,7 @@ const env = (name: string) => {
   if (!value) throw new Error("Missing service configuration.");
   return value;
 };
-const allowedOrigins = env("EMPLOYEE_ORDER_ALLOWED_ORIGINS")
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const allowedOrigins = getAllowedOrigins(env("EMPLOYEE_ORDER_ALLOWED_ORIGINS"));
 const serviceKey = () => {
   const json = Deno.env.get("SUPABASE_SECRET_KEYS")?.trim();
   if (json) {
@@ -26,16 +29,12 @@ const serviceKey = () => {
 };
 const admin = createClient(env("SUPABASE_URL"), serviceKey(), { auth: { autoRefreshToken: false, persistSession: false } });
 
-const corsHeaders = (request: Request) => ({
+const jsonHeaders = {
   "content-type": "application/json; charset=utf-8",
   "cache-control": "no-store",
-  ...(request.headers.get("origin") && allowedOrigins.includes(request.headers.get("origin")!)
-    ? { "access-control-allow-origin": request.headers.get("origin")! }
-    : {}),
-  "access-control-allow-headers": "authorization, apikey, content-type, x-client-info, x-supabase-api-version",
-  "access-control-allow-methods": "POST, OPTIONS",
-  vary: "Origin",
-});
+};
+const corsHeaders = (request: Request) =>
+  getCorsHeaders(request, allowedOrigins, jsonHeaders);
 
 const respond = (request: Request, status: number, body: Record<string, unknown>) => new Response(JSON.stringify(body), {
   status,
@@ -117,9 +116,13 @@ async function attachReceipt(body: Record<string, unknown>, expenseId: string) {
 }
 
 async function handle(request: Request) {
-  const origin = request.headers.get("origin");
-  if (origin && !allowedOrigins.includes(origin)) return fail(request, 403, "Origin is not allowed.");
-  if (request.method === "OPTIONS") return respond(request, 204, {});
+  if (!isOriginAllowed(request, allowedOrigins)) return fail(request, 403, "Origin is not allowed.");
+  const preflightResponse = createCorsPreflightResponse(
+    request,
+    allowedOrigins,
+    jsonHeaders,
+  );
+  if (preflightResponse) return preflightResponse;
   if (request.method !== "POST") return fail(request, 405, "Method not allowed.");
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!token) return fail(request, 401, "Authentication is required.");

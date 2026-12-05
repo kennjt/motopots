@@ -1,4 +1,9 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  getAllowedOrigins,
+  getCorsHeaders,
+  isOriginAllowed,
+} from "../_shared/cors.ts";
 
 const MAX_BODY_BYTES = 12 * 1024;
 const USERNAME_PATTERN = /^[a-z0-9][a-z0-9._-]{2,63}$/;
@@ -23,6 +28,9 @@ const getNamedSupabaseKey = (jsonName: string, legacyName: string) => {
 };
 
 const supabaseUrl = getRequiredEnv("SUPABASE_URL");
+const allowedOrigins = getAllowedOrigins(
+  getRequiredEnv("EMPLOYEE_ORDER_ALLOWED_ORIGINS"),
+);
 const serviceRoleKey = getNamedSupabaseKey(
   "SUPABASE_SECRET_KEYS",
   "SUPABASE_SERVICE_ROLE_KEY",
@@ -42,14 +50,8 @@ const jsonHeaders = {
   "content-type": "application/json; charset=utf-8",
   "cache-control": "no-store",
 };
-const corsHeaders = (request: Request) => ({
-  ...jsonHeaders,
-  "access-control-allow-origin": request.headers.get("origin") || "*",
-  "access-control-allow-headers":
-    "authorization, apikey, content-type, x-client-info, x-supabase-api-version",
-  "access-control-allow-methods": "POST, OPTIONS",
-  vary: "Origin",
-});
+const corsHeaders = (request: Request) =>
+  getCorsHeaders(request, allowedOrigins, jsonHeaders);
 const respond = (
   request: Request,
   status: number,
@@ -148,6 +150,8 @@ async function listAccounts(
 }
 
 async function handle(request: Request) {
+  if (!isOriginAllowed(request, allowedOrigins))
+    return respond(request, 403, { error: "Origin is not allowed." });
   if (request.method === "OPTIONS") {
     return new Response(null, {
       status: 204,

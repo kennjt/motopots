@@ -1,4 +1,10 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  createCorsJsonResponder,
+  createCorsPreflightResponse,
+  getAllowedOrigins,
+  isOriginAllowed,
+} from "../_shared/cors.ts";
 
 const AUTHENTICATION_ERROR = "Invalid username or password.";
 const RATE_LIMIT_ERROR = "Too many login attempts. Please try again later.";
@@ -68,34 +74,13 @@ const jsonHeaders = {
   "cache-control": "no-store",
 };
 
-const getAllowedOrigins = () => (Deno.env.get("EMPLOYEE_LOGIN_ALLOWED_ORIGINS") ?? "")
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
-
-const getCorsHeaders = (request: Request) => {
-  const origin = request.headers.get("origin");
-  const allowedOrigins = getAllowedOrigins();
-  const headers: Record<string, string> = {
-    ...jsonHeaders,
-    vary: "Origin",
-  };
-
-  if (origin && allowedOrigins.includes(origin)) {
-    headers["access-control-allow-origin"] = origin;
-  }
-
-  return headers;
-};
-
-const respond = (
-  request: Request,
-  status: number,
-  body: Record<string, unknown>,
-) => new Response(JSON.stringify(body), {
-  status,
-  headers: getCorsHeaders(request),
-});
+const allowedOrigins = getAllowedOrigins(
+  Deno.env.get("EMPLOYEE_LOGIN_ALLOWED_ORIGINS"),
+);
+const respond = createCorsJsonResponder(
+  allowedOrigins,
+  jsonHeaders,
+);
 
 const normalizeUsername = (value: unknown) => {
   if (typeof value !== "string") return null;
@@ -344,19 +329,16 @@ const parsePayload = async (request: Request): Promise<LoginPayload | null> => {
 };
 
 const handleRequest = async (request: Request) => {
-  const corsHeaders = getCorsHeaders(request);
-
-  if (request.method === "OPTIONS") {
-    return new Response(null, {
-      status: 204,
-      headers: {
-        ...corsHeaders,
-        "access-control-allow-methods": "POST, OPTIONS",
-        "access-control-allow-headers":
-          "authorization, apikey, content-type, x-client-info",
-      },
-    });
+  if (!isOriginAllowed(request, allowedOrigins)) {
+    return respond(request, 403, { error: "Origin is not allowed." });
   }
+
+  const preflightResponse = createCorsPreflightResponse(
+    request,
+    allowedOrigins,
+    jsonHeaders,
+  );
+  if (preflightResponse) return preflightResponse;
 
   if (request.method !== "POST") {
     return respond(request, 405, { error: "Method not allowed." });
