@@ -13,9 +13,9 @@ import { formatMoney } from "./data/menuData";
 import {
   getCatalogInventoryAvailabilityError,
   isCatalogItemAvailableForQuantity,
-  loadPublicCatalog,
   makeCatalogCartItem,
 } from "./data/catalogService";
+import { useCustomerCatalog } from "./auth/customerCatalogContext";
 import { readStoreStatus, readSchedule } from "./data/adminSettingsStorage";
 import {
   ORDERS_STORAGE_KEY,
@@ -195,6 +195,13 @@ function CustomerDashboard() {
   const isFavoritesPage = location.pathname === "/customer/favorites";
   const isCheckoutPage = location.pathname === "/customer/checkout";
   const isDedicatedPage = isCartPage || isFavoritesPage;
+  const {
+    catalogItems,
+    catalogCategories,
+    catalogLoading,
+    catalogError,
+    loadCatalog,
+  } = useCustomerCatalog();
   const [activeSection, setActiveSection] = useState("menu");
   const [showOrders, setShowOrders] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
@@ -210,11 +217,6 @@ function CustomerDashboard() {
   const confirmationOpen = activeSection === "confirmation" && Boolean(confirmationOrder);
   const [storeStatus, setStoreStatus] = useState("closed");
   const closedPopupShownRef = useRef(false);
-  const [catalogItems, setCatalogItems] = useState([]);
-  const [catalogCategories, setCatalogCategories] = useState([]);
-  const [catalogLoading, setCatalogLoading] = useState(true);
-  const [catalogError, setCatalogError] = useState("");
-  const catalogRequestRef = useRef(0);
   const [cart, setCart] = useState(() =>
     JSON.parse(localStorage.getItem("motopots-cart") || "{}"),
   );
@@ -245,24 +247,6 @@ function CustomerDashboard() {
       }
     }
   }, []);
-  const loadCustomerCatalog = useCallback(async () => {
-    const requestId = ++catalogRequestRef.current;
-    setCatalogLoading(true);
-    setCatalogError("");
-    try {
-      const catalog = await loadPublicCatalog();
-      if (requestId !== catalogRequestRef.current) return;
-      setCatalogItems(catalog.items);
-      setCatalogCategories(catalog.categories);
-    } catch (error) {
-      if (requestId !== catalogRequestRef.current) return;
-      setCatalogItems([]);
-      setCatalogCategories([]);
-      setCatalogError(error.message || "Unable to load the menu.");
-    } finally {
-      if (requestId === catalogRequestRef.current) setCatalogLoading(false);
-    }
-  }, []);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadCustomerOrderHistory();
@@ -271,23 +255,14 @@ function CustomerDashboard() {
     };
   }, [loadCustomerOrderHistory, showOrders]);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadCustomerCatalog();
-    return () => {
-      catalogRequestRef.current += 1;
-    };
-  }, [loadCustomerCatalog]);
-  useEffect(() => {
-    const interval = window.setInterval(loadCustomerCatalog, 5000);
-    return () => window.clearInterval(interval);
-  }, [loadCustomerCatalog]);
-  useEffect(() => {
-    if (location.pathname !== "/customer/order" && !isMenuPage)
-      return undefined;
     const frame = window.requestAnimationFrame(() => {
-      document
-        .getElementById("customer-menu")
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (location.pathname === "/customer/order" || isMenuPage) {
+        document
+          .getElementById("customer-menu")
+          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else {
+        window.scrollTo(0, 0);
+      }
     });
     return () => window.cancelAnimationFrame(frame);
   }, [isMenuPage, location.pathname]);
@@ -923,7 +898,7 @@ function CustomerDashboard() {
                     catalogCategories={catalogCategories}
                     catalogLoading={catalogLoading}
                     catalogError={catalogError}
-                    onRetryCatalog={loadCustomerCatalog}
+                    onRetryCatalog={loadCatalog}
                     showAddToCart={!isMenuPage && storeStatus === "open"}
                     browseMode={isMenuPage}
                     favoriteToEdit={favoriteToEdit}

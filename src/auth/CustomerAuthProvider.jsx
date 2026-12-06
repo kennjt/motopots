@@ -90,6 +90,7 @@ export function CustomerAuthProvider({ children }) {
     };
 
     const { data: authListener } = customerSupabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event === "INITIAL_SESSION") return;
       if (event === "PASSWORD_RECOVERY") setRecovery(true);
       window.setTimeout(() => void applySession(nextSession), 0);
     });

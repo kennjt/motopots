@@ -232,7 +232,7 @@ function Menu({
                     )}
                     {!isCatalogItemAvailableForQuantity(item) && (
                       <span className="mx-auto w-fit rounded-full bg-rose-400/10 px-2.5 py-1 text-center text-[10px] font-extrabold text-rose-300">
-                        Out of Stock
+                        Unavailable
                       </span>
                     )}
                     {showAddToCart && (

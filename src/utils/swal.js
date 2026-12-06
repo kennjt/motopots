@@ -3,7 +3,7 @@ import Swal from "sweetalert2";
 const baseConfig = {
   background: "#22222B",
   color: "#F5F5F5",
-  showClose: true,
+  showCloseButton: true,
   buttonsStyling: false,
   customClass: {
     popup: "motopots-swal-popup",
