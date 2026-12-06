@@ -250,6 +250,9 @@ export async function setEmployeeOrderStatus(orderId, status) {
   if (!data?.success || !data.order) {
     throw new Error(data?.error || "The order status could not be saved.");
   }
+  if (data.order.orderStatus !== status.trim()) {
+    throw new Error("The order status could not be confirmed as saved. Please refresh and try again.");
+  }
   return data.order;
 }
 

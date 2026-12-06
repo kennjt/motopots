@@ -36,6 +36,10 @@ import {
   setEmployeeDeliveryStatus,
   setOrderDeliveryFee,
 } from "./data/employeeOrderService";
+import {
+  getStaffOrderStatusLabel,
+  getStaffOrderStatusValue,
+} from "./components/orders/staffOrderStatus";
 
 const orderStatuses = [
   "Pending",
@@ -309,15 +313,24 @@ function getUpdateStatusOptions(order) {
 }
 
 function getUpdateStatusValue(order) {
-  if (order?.orderType === "Delivery") return getDeliveryStatus(order);
-  if (order?.orderType === "Dine-in" || order?.orderType === "Pickup") return getOrderStatus(order);
+  if (order?.orderType === "Delivery" || order?.orderType === "Dine-in" || order?.orderType === "Pickup") {
+    return getStaffOrderStatusValue(order);
+  }
   return "";
 }
 
 function getUpdateStatusLabel(order) {
-  if (order?.orderType === "Delivery") return "Delivery Status";
-  if (order?.orderType === "Dine-in" || order?.orderType === "Pickup") return "Order Status";
+  if (order?.orderType === "Delivery" || order?.orderType === "Dine-in" || order?.orderType === "Pickup") {
+    return getStaffOrderStatusLabel(order);
+  }
   return "Status unavailable";
+}
+
+function getUpdateStatusClass(order) {
+  const status = getUpdateStatusValue(order);
+  if (status === "Completed" || status === "Delivered") return "bg-emerald-400/10 text-emerald-300";
+  if (status === "Cancelled") return "bg-red-400/10 text-red-300";
+  return "bg-amber-300/10 text-amber-200";
 }
 
 function PaymentHistoryPanel({ order, payments, loading, error, expanded, onToggle, onRetry }) {
@@ -678,25 +691,40 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
     if (selectedOrder?.orderId) {
       setSavingStatus(true);
       try {
+        let savedOrder;
         if (statusChange.cancellationDecision !== undefined) {
-          await resolveEmployeeCancellation(
+          savedOrder = await resolveEmployeeCancellation(
             selectedOrder.orderId,
             statusChange.cancellationDecision ? "approve" : "reject",
             statusRemarks,
           );
         } else {
-          await setEmployeeOrderStatus(selectedOrder.orderId, statusChange.status);
+          savedOrder = await setEmployeeOrderStatus(selectedOrder.orderId, statusChange.status);
         }
-        const refreshedOrders = await loadEmployeeOrders();
-        setServerOrders(refreshedOrders);
+        if (typeof savedOrder?.orderStatus === "string") {
+          setServerOrders((current) => current.map((serverOrder) => (
+            String(serverOrder.orderId) === String(selectedOrder.orderId)
+              ? { ...serverOrder, orderStatus: savedOrder.orderStatus, status: savedOrder.orderStatus }
+              : serverOrder
+          )));
+        }
         setStatusChange(null);
-        showSuccess(
-          statusChange.cancellationDecision === true
-            ? "Cancellation approved"
-            : statusChange.cancellationDecision === false
-              ? "Cancellation request declined"
-              : "Order status updated",
-        );
+        try {
+          const refreshedOrders = await loadEmployeeOrders();
+          setServerOrders(refreshedOrders);
+          showSuccess(
+            statusChange.cancellationDecision === true
+              ? "Cancellation approved"
+              : statusChange.cancellationDecision === false
+                ? "Cancellation request declined"
+                : "Order status updated",
+          );
+        } catch (refreshError) {
+          showWarning(
+            "Order status saved",
+            `The status was saved, but the order list could not refresh. ${refreshError.message || "Please reload the page."}`,
+          );
+        }
       } catch (error) {
         setStatusChangeError(
           error instanceof Error
@@ -1671,9 +1699,9 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                           </td>
                           <td className="px-4 py-4">
                             <span
-                              className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold ${getOrderStatus(order) === "Completed" ? "bg-emerald-400/10 text-emerald-300" : getOrderStatus(order) === "Cancelled" ? "bg-red-400/10 text-red-300" : "bg-amber-300/10 text-amber-200"}`}
+                              className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold ${getUpdateStatusClass(order)}`}
                             >
-                              Order Status: {getOrderStatus(order)}
+                              {getUpdateStatusLabel(order)}: {getUpdateStatusValue(order) || getOrderStatus(order)}
                             </span>
                           </td>
                           {page === "order-history" && (
@@ -1798,7 +1826,7 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
                       </div>
                       <div className="mb-3 rounded-lg bg-[#141419] p-3 text-[10px]">
                         <p className="m-0 font-bold text-[#D1D1D6]">
-                          Order Status: {getOrderStatus(order)}
+                          {getUpdateStatusLabel(order)}: {getUpdateStatusValue(order) || getOrderStatus(order)}
                         </p>
                         {page === "order-history" && (
                           <ol className="mt-2 space-y-1">

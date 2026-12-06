@@ -217,6 +217,19 @@ describe("employee order status updates", () => {
     );
   });
 
+  it("rejects a successful RPC response that does not confirm the requested status", async () => {
+    supabaseMock.functions.invoke.mockResolvedValueOnce(response(200, {
+      success: true,
+      order: { orderId, orderStatus: "Preparing" },
+    }));
+
+    const { setEmployeeOrderStatus } = await importService();
+
+    await expect(setEmployeeOrderStatus(orderId, "Completed")).rejects.toThrow(
+      "The order status could not be confirmed as saved.",
+    );
+  });
+
   it("surfaces and logs the safe backend reason for a failed Completed update", async () => {
     const reason = "That order status transition is not allowed.";
     supabaseMock.functions.invoke.mockResolvedValueOnce(response(400, null, {
