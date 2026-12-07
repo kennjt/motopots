@@ -1,10 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { customerSupabase } from "../../utils/customerSupabase";
 import {
   CUSTOMER_PASSWORD_MIN_LENGTH,
   getCustomerPasswordError,
 } from "../../utils/customerPassword";
+import {
+  PRIVACY_VERSION,
+  PrivacyContent,
+  TERMS_VERSION,
+  TermsContent,
+} from "./policyContent";
 
 const initialForm = {
   fullName: "",
@@ -32,7 +38,9 @@ function getValidationErrors(formData) {
       : formData.password === formData.confirmPassword
         ? ""
         : "Passwords do not match.",
-    terms: formData.terms ? "" : "Please accept the terms to continue.",
+    terms: formData.terms
+      ? ""
+      : "Please accept the Terms and Conditions and Privacy Policy to continue.",
   };
 }
 
@@ -78,6 +86,16 @@ function AccountCreation() {
   const [isLoading, setIsLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [formError, setFormError] = useState("");
+  const [openPolicy, setOpenPolicy] = useState(null);
+
+  useEffect(() => {
+    if (!openPolicy) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setOpenPolicy(null);
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [openPolicy]);
 
   const passwordScore = [
     formData.password.length >= CUSTOMER_PASSWORD_MIN_LENGTH,
@@ -120,6 +138,10 @@ function AccountCreation() {
             account_type: "customer",
             name: formData.fullName.trim(),
             phone: formData.phone.trim(),
+            terms_accepted: "true",
+            privacy_accepted: "true",
+            terms_version: TERMS_VERSION,
+            privacy_version: PRIVACY_VERSION,
           },
         },
       });
@@ -373,7 +395,7 @@ function AccountCreation() {
                 )}
               </div>
             </div>
-            <label className="flex cursor-pointer items-start gap-3 pt-1 text-sm leading-relaxed text-[#A1A1AA]">
+            <div className="flex items-start gap-3 pt-1 text-sm leading-relaxed text-[#A1A1AA]">
               <input
                 type="checkbox"
                 name="terms"
@@ -382,27 +404,30 @@ function AccountCreation() {
                 className="mt-1 h-4 w-4 shrink-0 accent-[#E63946]"
                 required
                 aria-invalid={submitted && Boolean(validationErrors.terms)}
+                aria-describedby={submitted && validationErrors.terms ? "termsError" : undefined}
               />
               <span>
-                I agree to the{" "}
-                <a
-                  href="#terms"
+                I have read and agree to the{" "}
+                <button
+                  type="button"
+                  onClick={() => setOpenPolicy("terms")}
                   className="font-bold text-[#E63946] hover:underline"
                 >
                   Terms and Conditions
-                </a>{" "}
+                </button>{" "}
                 and{" "}
-                <a
-                  href="#privacy"
+                <button
+                  type="button"
+                  onClick={() => setOpenPolicy("privacy")}
                   className="font-bold text-[#E63946] hover:underline"
                 >
                   Privacy Policy
-                </a>
+                </button>
                 .
               </span>
-            </label>
+            </div>
             {submitted && validationErrors.terms && (
-              <p className={errorClass}>{validationErrors.terms}</p>
+              <p id="termsError" className={errorClass}>{validationErrors.terms}</p>
             )}
             <button
               type="submit"
@@ -429,6 +454,39 @@ function AccountCreation() {
           </p>
         </div>
       </section>
+      {openPolicy && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 px-3 py-3 sm:px-6 sm:py-6"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setOpenPolicy(null);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`${openPolicy}-policy-title`}
+            className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#1B1B23] shadow-2xl shadow-black/60 sm:max-h-[calc(100dvh-3rem)]"
+          >
+            <header className="flex shrink-0 items-center justify-between gap-4 border-b border-white/10 p-4 sm:p-5">
+              <h2 id={`${openPolicy}-policy-title`} className="font-heading text-xl font-extrabold text-[#F5F5F5]">
+                {openPolicy === "terms" ? "Terms and Conditions" : "Privacy Policy"}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setOpenPolicy(null)}
+                aria-label="Close policy"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 text-xl leading-none text-[#A1A1AA] transition hover:border-white/20 hover:bg-white/5 hover:text-white focus:outline-none focus:ring-2 focus:ring-[#E63946]/40"
+              >
+                &times;
+              </button>
+            </header>
+            <div className="min-h-0 overflow-y-auto p-5 text-sm leading-relaxed text-[#A1A1AA] sm:p-7">
+              {openPolicy === "terms" ? <TermsContent /> : <PrivacyContent />}
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }
