@@ -8,6 +8,7 @@ import {
 } from "../../data/catalogService";
 import { ImageWithSkeleton } from "../common/Skeleton";
 import Reveal from "../common/Reveal";
+import { modalOverlayClass, modalPanelClass } from "../common/ModalShell";
 
 const formatMoney = (value) => `₱${Number(value || 0).toFixed(2)}`;
 
@@ -284,7 +285,7 @@ function Menu({
       </div>
       {selectedProduct && (
         <div
-          className="mobile-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          className={`${modalOverlayClass} z-50 bg-black/60`}
           onMouseDown={(event) =>
             event.target === event.currentTarget && setSelectedProduct(null)
           }
@@ -292,7 +293,7 @@ function Menu({
           <section
             role="dialog"
             aria-modal="true"
-            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/10 bg-[#15151C] p-6 shadow-2xl"
+            className={`${modalPanelClass} max-h-[90vh] max-w-lg overflow-y-auto`}
           >
             <div className="flex items-start justify-between gap-4">
               <div>

@@ -13,7 +13,8 @@ import {
 } from "../../data/catalogAdminService";
 import { PROMOTIONS_ENABLED } from "../../data/catalogService";
 import { ImageWithSkeleton } from "../common/Skeleton";
-import { showConfirm, showError, showSuccess } from "../../utils/swal";
+import { modalOverlayClass, modalPanelClass } from "../common/ModalShell";
+import { showConfirm, showError, showSuccess, showTextInput } from "../../utils/swal";
 
 const emptyProduct = {
   name: "",
@@ -307,17 +308,11 @@ export default function AdminMenuCatalog({
 
   const addCategory = async () => {
     if (!canManage) return;
-    const result = await import("sweetalert2").then(({ default: Swal }) =>
-      Swal.fire({
-        title: "Add category",
-        input: "text",
-        inputPlaceholder: "Category name",
-        showCancelButton: true,
-        confirmButtonText: "Add",
-        background: "#22222B",
-        color: "#F5F5F5",
-      }),
-    );
+    const result = await showTextInput({
+      title: "Add category",
+      inputPlaceholder: "Category name",
+      confirmText: "Add",
+    });
     if (!result.isConfirmed) return;
     const name = result.value?.trim();
     if (!name) return;
@@ -345,17 +340,11 @@ export default function AdminMenuCatalog({
 
   const editCategory = async (category) => {
     if (!canManage) return;
-    const result = await import("sweetalert2").then(({ default: Swal }) =>
-      Swal.fire({
-        title: "Edit category",
-        input: "text",
-        inputValue: category,
-        showCancelButton: true,
-        confirmButtonText: "Save",
-        background: "#22222B",
-        color: "#F5F5F5",
-      }),
-    );
+    const result = await showTextInput({
+      title: "Edit category",
+      inputValue: category,
+      confirmText: "Save",
+    });
     if (!result.isConfirmed) return;
     const name = result.value?.trim();
     if (!name) {
@@ -755,18 +744,21 @@ export default function AdminMenuCatalog({
 
       {editorOpen && (
         <div
-          className="mobile-modal-backdrop fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4"
+          className={`${modalOverlayClass} z-[60] bg-black/60`}
           onMouseDown={(event) =>
             event.target === event.currentTarget && setEditorOpen(false)
           }
         >
           <form
             onSubmit={saveProduct}
-            className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/10 bg-[#15151C] p-5 shadow-2xl sm:p-6"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="catalog-editor-title"
+            className={`${modalPanelClass} max-h-[92vh] max-w-2xl overflow-y-auto`}
           >
             <div className="mb-5 flex items-start justify-between">
               <div>
-                <h3 className="m-0 text-xl font-extrabold">
+                <h3 id="catalog-editor-title" className="m-0 text-xl font-extrabold">
                   {editingId ? "Edit Product" : "Add New Product"}
                 </h3>
               </div>
@@ -1061,14 +1053,14 @@ export default function AdminMenuCatalog({
 
       {detailsProduct && (
         <div
-          className="mobile-modal-backdrop fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4"
+          className={`${modalOverlayClass} z-[60] bg-black/60`}
           onMouseDown={(event) =>
             event.target === event.currentTarget && setDetailsProduct(null)
           }
         >
-          <section className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#15151C] p-5 shadow-2xl sm:p-6">
+          <section role="dialog" aria-modal="true" aria-labelledby="catalog-details-title" className={`${modalPanelClass} max-w-lg`}>
             <div className="flex justify-between gap-4">
-              <h3 className="m-0 text-xl font-extrabold">
+              <h3 id="catalog-details-title" className="m-0 text-xl font-extrabold">
                 {detailsProduct.name}
               </h3>
               <button

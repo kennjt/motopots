@@ -27,6 +27,7 @@ import {
 import { showConfirm, showError, showSuccess } from "../../utils/swal";
 import { useEmployeeAuth } from "../../auth/employeeAuthContext";
 import { Skeleton } from "../common/Skeleton";
+import { modalOverlayClass, modalPanelClass } from "../common/ModalShell";
 import AdminAccountManagement from "./AdminAccountManagement";
 
 const days = [
@@ -540,7 +541,7 @@ function ScheduleTimeField({
       )}
       {open && (
         <div
-          className="mobile-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center bg-black/65 p-3 backdrop-blur-[2px]"
+          className={`${modalOverlayClass} z-[70] p-3`}
           onClick={(event) => {
             if (event.target === event.currentTarget) closePicker();
           }}
@@ -551,7 +552,7 @@ function ScheduleTimeField({
             role="dialog"
             aria-modal="true"
             aria-label={`${day} ${label.toLowerCase()} picker`}
-            className="max-h-[94dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-white/10 bg-[#15151C] p-4 shadow-2xl shadow-black/50 sm:p-5"
+            className={`${modalPanelClass} max-h-[94dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto`}
             onClick={(event) => event.stopPropagation()}
           >
             <div className="mb-3 flex items-start justify-between gap-3">

@@ -36,6 +36,7 @@ import {
 } from "./data/orderSubmissionService";
 import homeHeroImage from "./assets/home-heroimg.png";
 import { ImageWithSkeleton } from "./components/common/Skeleton";
+import { modalOverlayClass, modalPanelClass } from "./components/common/ModalShell";
 import Reveal from "./components/common/Reveal";
 import {
   showClosedStore,
@@ -809,7 +810,10 @@ function CustomerDashboard() {
               >
                 <div className="mx-auto w-full pl-4 pr-4 sm:pl-6 sm:pr-6 lg:pl-8 lg:pr-0">
                   <div className="grid grid-cols-1 items-center gap-10 sm:gap-8 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-6">
-                    <Reveal className="order-2 min-w-0 max-w-4xl lg:order-1 lg:-translate-y-3" delay={80}>
+                    <Reveal
+                      className="order-2 min-w-0 max-w-4xl text-center sm:text-left lg:order-1 lg:-translate-y-3"
+                      delay={80}
+                    >
                       <div
                         className={`store-status-badge mb-5 flex w-fit max-w-full items-start gap-2.5 rounded-full border px-3.5 py-2 text-xs font-extrabold tracking-[0.08em] sm:text-sm ${storeStatus === "open" ? "store-status-open" : "store-status-closed"}`}
                       >
@@ -842,7 +846,7 @@ function CustomerDashboard() {
                         your favorites online and we&apos;ll get them ready for
                         you.
                       </p>
-                      <ul className="mb-0 flex list-none flex-wrap gap-2 p-0">
+                      <ul className="mb-0 flex list-none flex-wrap justify-center gap-2 p-0 sm:justify-start">
                         {[
                           "Bacolod Chicken Inasal",
                           "Takoyaki",
@@ -946,12 +950,12 @@ function CustomerDashboard() {
         )}
         <div className="mx-auto max-w-7xl px-5">
           {checkoutOpen && (
-            <div className="mobile-modal-backdrop fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4" role="presentation">
+            <div className={`${modalOverlayClass} z-[60] p-3 sm:p-4`} role="presentation">
               <section
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="checkout-modal-title"
-                className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-6xl overflow-y-auto rounded-2xl border border-white/10 bg-[#22222B] p-4 shadow-xl shadow-black/30 sm:max-h-[calc(100dvh-2rem)] sm:p-6"
+                className={`${modalPanelClass} max-h-[calc(100dvh-1.5rem)] max-w-6xl overflow-y-auto bg-[#22222B] sm:max-h-[calc(100dvh-2rem)]`}
               >
                 <span id="checkout-modal-title" className="sr-only">Checkout</span>
                 <button
@@ -977,12 +981,12 @@ function CustomerDashboard() {
             </div>
           )}
           {confirmationOpen && (
-            <div className="mobile-modal-backdrop fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4" role="presentation">
+            <div className={`${modalOverlayClass} z-[60] p-3 sm:p-4`} role="presentation">
               <section
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="order-submitted-title"
-                className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/10 bg-[#22222B] p-6 shadow-xl shadow-black/30 sm:max-h-[calc(100dvh-2rem)] sm:p-10"
+                className={`${modalPanelClass} max-h-[calc(100dvh-1.5rem)] max-w-3xl overflow-y-auto bg-[#22222B] sm:max-h-[calc(100dvh-2rem)] sm:p-10`}
               >
                 <button
                   type="button"

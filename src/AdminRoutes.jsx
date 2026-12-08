@@ -5,7 +5,6 @@ import AdminOverview from "./components/admin/AdminOverview";
 import AdminSettings from "./components/admin/AdminSettings";
 import AdminLayout from "./components/admin/AdminLayout";
 import AdminSectionPage from "./components/admin/AdminSectionPage";
-import AdminCustomerPages from "./components/admin/AdminCustomerPages";
 import AdminMenuCatalog from "./components/admin/AdminMenuCatalog";
 import AdminWorkspace from "./components/admin/AdminWorkspace";
 import AdminInventoryOverview from "./components/inventory/AdminInventoryOverview";
@@ -148,24 +147,6 @@ function AdminRoutes() {
           />
         </Route>
         <Route
-          path="customers"
-          element={
-            <AdminWorkspace
-              title="Customer"
-              tabs={[
-                { label: "Customers", to: "/staff/customers" },
-                { label: "Favorite Orders", to: "/staff/customers/favorites" },
-              ]}
-            />
-          }
-        >
-          <Route index element={<AdminCustomerPages showHeading={false} />} />
-          <Route
-            path="favorites"
-            element={<AdminCustomerPages favorites showHeading={false} />}
-          />
-        </Route>
-        <Route
           path="order-history"
           element={<Navigate to="/staff/orders/history" replace />}
         />
@@ -192,10 +173,6 @@ function AdminRoutes() {
         <Route
           path="suppliers"
           element={<Navigate to="/staff/inventory/suppliers" replace />}
-        />
-        <Route
-          path="favorite-orders"
-          element={<Navigate to="/staff/customers/favorites" replace />}
         />
         <Route
           path="performance"

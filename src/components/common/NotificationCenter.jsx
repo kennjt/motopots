@@ -20,6 +20,12 @@ import {
   readNotificationReadState,
   readOperationalNotices,
 } from "../../data/notificationStorage";
+import {
+  loadStaffNotifications,
+  markStaffNotificationsRead,
+  subscribeToStaffNotifications,
+} from "../../data/staffNotificationService";
+import { modalPanelClass } from "./ModalShell";
 
 const STORE_STATUS_UPDATED = "motopots-store-status-updated";
 const PROFILE_UPDATED = "motopots-profile-updated";
@@ -134,17 +140,20 @@ async function buildNotifications(audience) {
           href: "/staff/orders/history",
           type: "urgent",
         });
-      } else if (["Pending", "Pending Confirmation"].includes(status)) {
-        notifications.push({
-          id: `new-order:${order.id}`,
-          title: "New order",
-          message: `Order #${formatOrderId(order.id)} from ${getCustomerName(order)} is ${status.toLowerCase()}.`,
-          timestamp: order.createdAt || order.date || "",
-          href: "/staff/orders",
-          type: "order",
-        });
       }
     });
+
+    try {
+      const staffNotifications = await loadStaffNotifications();
+      notifications.push(...staffNotifications.notifications);
+      readIds = [...readIds, ...staffNotifications.readIds];
+    } catch (error) {
+      errors.push(
+        error instanceof Error
+          ? error.message
+          : "Staff order notifications could not be loaded.",
+      );
+    }
 
     try {
       const inventory = await readInventoryState();
@@ -225,10 +234,7 @@ function formatAlertDate(value) {
       });
 }
 
-export default function NotificationCenter({
-  audience,
-  manageNotices = false,
-}) {
+export default function NotificationCenter({ audience }) {
   const [snapshot, setSnapshot] = useState({ notifications: [], readIds: [], error: "" });
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
@@ -267,6 +273,10 @@ export default function NotificationCenter({
       if (event.key === "Escape") setOpen(false);
     };
     void refresh();
+    const unsubscribeStaffNotifications =
+      audience === "admin"
+        ? subscribeToStaffNotifications(() => void refresh())
+        : undefined;
     window.addEventListener("storage", onStorage);
     window.addEventListener(ORDERS_UPDATED_EVENT, refresh);
     window.addEventListener(NOTIFICATIONS_UPDATED_EVENT, refresh);
@@ -286,12 +296,17 @@ export default function NotificationCenter({
       window.removeEventListener("focus", refresh);
       document.removeEventListener("mousedown", closeOnOutsideClick);
       document.removeEventListener("keydown", closeOnEscape);
+      unsubscribeStaffNotifications?.();
     };
   }, [audience]);
 
   const markRead = async (item) => {
     try {
-      markNotificationsRead(audience, [item.id]);
+      if (item.databaseId) {
+        await markStaffNotificationsRead([item.databaseId]);
+      } else {
+        markNotificationsRead(audience, [item.id]);
+      }
       setSnapshot(await buildNotifications(audience));
       setOpen(false);
       if (item.href) navigate(item.href);
@@ -308,10 +323,14 @@ export default function NotificationCenter({
 
   const markAllRead = async () => {
     try {
-      markNotificationsRead(
-        audience,
-        snapshot.notifications.map((item) => item.id),
-      );
+      const databaseIds = snapshot.notifications
+        .map((item) => item.databaseId)
+        .filter(Boolean);
+      if (databaseIds.length) await markStaffNotificationsRead(databaseIds);
+      const localIds = snapshot.notifications
+        .filter((item) => !item.databaseId)
+        .map((item) => item.id);
+      if (localIds.length) markNotificationsRead(audience, localIds);
       setSnapshot(await buildNotifications(audience));
     } catch (error) {
       setSnapshot((current) => ({
@@ -343,7 +362,7 @@ export default function NotificationCenter({
       {open && (
         <section
           aria-label="Notifications"
-          className="absolute right-0 z-[70] mt-2 w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-white/10 bg-[#15151C]/[0.98] shadow-2xl shadow-black/50 backdrop-blur-xl"
+          className={`${modalPanelClass} absolute right-0 z-[70] mt-2 w-[min(24rem,calc(100vw-2rem))] overflow-hidden p-0 backdrop-blur-xl`}
         >
           <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-[#22222B]/70 px-4 py-3">
             <h2 className="m-0 text-sm font-extrabold text-[#F5F5F5]">
@@ -422,20 +441,6 @@ export default function NotificationCenter({
               </p>
             )}
           </div>
-          {manageNotices && (
-            <div className="border-t border-white/10 px-4 py-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  navigate("/staff/notifications");
-                }}
-                className="text-xs font-extrabold text-[#FF929A] hover:text-white"
-              >
-                Manage operational notices
-              </button>
-            </div>
-          )}
         </section>
       )}
     </div>

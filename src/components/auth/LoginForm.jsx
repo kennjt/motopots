@@ -4,6 +4,7 @@ import { showError, showSuccess } from "../../utils/swal";
 import { supabase } from "../../utils/supabase";
 import { customerSupabase } from "../../utils/customerSupabase";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "../../utils/supabaseConfig";
+import { modalPanelClass } from "../common/ModalShell";
 
 function LoginForm({
   role,
@@ -141,7 +142,7 @@ function LoginForm({
       role="dialog"
       aria-modal="true"
       aria-label={isCustomer ? "User sign in" : "Admin sign in"}
-      className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-[25rem] space-y-4 overflow-y-auto rounded-2xl border border-white/10 bg-[#22222B] p-5 shadow-xl shadow-black/30 sm:max-h-[calc(100dvh-2rem)]"
+      className={`${modalPanelClass} max-h-[calc(100dvh-1.5rem)] max-w-[25rem] space-y-4 overflow-y-auto bg-[#22222B] sm:max-h-[calc(100dvh-2rem)]`}
     >
       <div className="-mb-2 flex justify-end">
         <button

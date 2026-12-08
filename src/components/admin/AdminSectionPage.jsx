@@ -17,9 +17,6 @@ const descriptions = {
     "Record and review business expenses, including their receipts and responsible employees.",
   "Sales Reports":
     "Review sales, order counts, payment methods, and best sellers for a date range.",
-  Customers: "Customer records are not configured in the current application.",
-  "Favorite Orders":
-    "Customer favorite orders are not available in the admin data store.",
   "Store Information":
     "Store information management is not configured in the current application.",
   "Store Availability":

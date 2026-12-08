@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import {
   AlertTriangle,
@@ -362,6 +362,8 @@ export default function AdminOverview() {
   const [scheduleLoaded, setScheduleLoaded] = useState(false);
   const [period, setPeriod] = useState("weekly");
   const [now, setNow] = useState(() => new Date());
+  const [attentionIndex, setAttentionIndex] = useState(0);
+  const attentionTouchStart = useRef(null);
   const todayParts = getBusinessDateParts(now);
   const todayKey = makeDateKey(
     todayParts.year,
@@ -598,6 +600,29 @@ export default function AdminOverview() {
     });
   }
 
+  const activeAttentionIndex = attentionItems.length
+    ? Math.min(attentionIndex, attentionItems.length - 1)
+    : 0;
+
+  const goToAttention = (nextIndex) => {
+    if (!attentionItems.length) return;
+    setAttentionIndex(
+      (nextIndex + attentionItems.length) % attentionItems.length,
+    );
+  };
+
+  const handleAttentionTouchStart = (event) => {
+    attentionTouchStart.current = event.touches[0]?.clientX ?? null;
+  };
+
+  const handleAttentionTouchEnd = (event) => {
+    if (attentionTouchStart.current === null) return;
+    const delta = event.changedTouches[0]?.clientX - attentionTouchStart.current;
+    attentionTouchStart.current = null;
+    if (Math.abs(delta) < 40 || attentionItems.length < 2) return;
+    goToAttention(activeAttentionIndex + (delta < 0 ? 1 : -1));
+  };
+
   const summaryCards = [
     {
       title: "Today's Revenue",
@@ -809,8 +834,8 @@ export default function AdminOverview() {
                 </p>
               </div>
             ) : (
-              <div>
-                <table className="w-full table-fixed border-collapse text-left">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] table-fixed border-collapse text-left">
                   <thead>
                     <tr className="bg-[#1B1B22] text-[10px] font-extrabold uppercase tracking-wide text-[#85858F]">
                       <th className="px-4 py-2">Order ID</th>
@@ -1038,9 +1063,6 @@ export default function AdminOverview() {
             className="rounded-2xl border border-white/[0.07] bg-[#141419] shadow-sm shadow-black/10"
           >
             <div className="flex items-center gap-2 border-b border-white/[0.07] px-4 py-3">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-400/10 text-amber-300">
-                <OverviewIcon name="alert" className="h-4 w-4" />
-              </span>
               <div>
                 <h3
                   id="attention-heading"
@@ -1051,35 +1073,86 @@ export default function AdminOverview() {
               </div>
             </div>
             {attentionItems.length ? (
-              <ul className="m-0 divide-y divide-white/[0.06] p-0">
-                {attentionItems.map((item) => (
-                  <li
-                    key={item.key}
-                    className="flex flex-col gap-1.5 px-4 py-2 sm:flex-row sm:items-center sm:justify-between"
+              <div className="px-3 py-3 sm:px-4">
+                <div
+                  className="relative overflow-hidden rounded-xl border border-white/[0.06] bg-white/[0.02]"
+                  onTouchStart={handleAttentionTouchStart}
+                  onTouchEnd={handleAttentionTouchEnd}
+                >
+                  <ul
+                    className="m-0 flex h-32 list-none p-0 transition-transform duration-300 ease-out sm:h-28"
+                    style={{ transform: `translateX(-${activeAttentionIndex * 100}%)` }}
+                    aria-live="polite"
                   >
-                    <div className="flex items-start gap-3">
-                      <span
-                        className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${item.tone === "rose" ? "bg-[#FF727D]" : item.tone === "amber" ? "bg-amber-300" : "bg-[#85858F]"}`}
-                      />
-                      <div>
-                        <p className="m-0 text-sm font-bold text-[#F5F5F5]">
-                          {item.title}
-                        </p>
-                        <p className="mb-0 mt-0.5 text-xs text-[#A1A1AA]">
-                          {item.description}
-                        </p>
-                      </div>
+                    {attentionItems.map((item) => (
+                      <li
+                        key={item.key}
+                        className="flex h-full w-full shrink-0 flex-col justify-between gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4"
+                      >
+                        <div className="flex min-w-0 items-start gap-3">
+                          <span
+                            className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${item.tone === "rose" ? "bg-[#FF727D]" : item.tone === "amber" ? "bg-amber-300" : "bg-[#85858F]"}`}
+                          />
+                          <div className="min-w-0">
+                            <p className="m-0 break-words text-sm font-bold text-[#F5F5F5]">
+                              {item.title}
+                            </p>
+                            <p className="mb-0 mt-0.5 break-words text-xs text-[#A1A1AA]">
+                              {item.description}
+                            </p>
+                          </div>
+                        </div>
+                        <Link
+                          to={item.to}
+                          className="ml-5 inline-flex shrink-0 items-center gap-1 self-start text-xs font-bold text-[#FF727D] no-underline hover:text-white sm:ml-0 sm:self-auto"
+                        >
+                          {item.action}{" "}
+                          <OverviewIcon name="arrow" className="h-4 w-4" />
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                  {attentionItems.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => goToAttention(activeAttentionIndex - 1)}
+                        aria-label="Previous alert"
+                        className="absolute left-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border border-white/10 bg-[#141419]/90 text-[#D1D1D6] transition hover:border-white/20 hover:text-white focus:outline-none focus:ring-2 focus:ring-[#FF727D]/40"
+                      >
+                        <span aria-hidden="true">&lsaquo;</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => goToAttention(activeAttentionIndex + 1)}
+                        aria-label="Next alert"
+                        className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border border-white/10 bg-[#141419]/90 text-[#D1D1D6] transition hover:border-white/20 hover:text-white focus:outline-none focus:ring-2 focus:ring-[#FF727D]/40"
+                      >
+                        <span aria-hidden="true">&rsaquo;</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+                {attentionItems.length > 1 && (
+                  <div className="mt-2 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-1.5" aria-label="Alert pagination">
+                      {attentionItems.map((item, index) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => goToAttention(index)}
+                          aria-label={`Show alert ${index + 1}`}
+                          aria-current={index === activeAttentionIndex ? "true" : undefined}
+                          className={`h-1.5 rounded-full transition-all ${index === activeAttentionIndex ? "w-5 bg-[#FF727D]" : "w-1.5 bg-white/20 hover:bg-white/40"}`}
+                        />
+                      ))}
                     </div>
-                    <Link
-                      to={item.to}
-                      className="ml-5 inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#FF727D] no-underline hover:text-white sm:ml-0"
-                    >
-                      {item.action}{" "}
-                      <OverviewIcon name="arrow" className="h-4 w-4" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+                    <span className="text-[11px] font-bold text-[#85858F]">
+                      {activeAttentionIndex + 1} of {attentionItems.length}
+                    </span>
+                  </div>
+                )}
+              </div>
             ) : (
               <div className="px-5 py-6">
                 <p className="m-0 text-sm font-bold text-emerald-300">

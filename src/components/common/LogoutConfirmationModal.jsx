@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { LogOut, X } from "lucide-react";
+import {
+  modalActionsClass,
+  modalDescriptionClass,
+  modalOverlayClass,
+  modalPanelClass,
+  modalPrimaryButtonClass,
+  modalSecondaryButtonClass,
+  modalTitleClass,
+} from "./ModalShell";
 
 export default function LogoutConfirmationModal({ onCancel, onConfirm }) {
   const [closing, setClosing] = useState(false);
@@ -35,7 +44,7 @@ export default function LogoutConfirmationModal({ onCancel, onConfirm }) {
 
   return (
     <div
-      className={`logout-modal-overlay mobile-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/65 p-4 backdrop-blur-[2px] sm:p-6 ${closing ? "is-closing pointer-events-none" : ""}`}
+      className={`logout-modal-overlay ${modalOverlayClass} ${closing ? "is-closing pointer-events-none" : ""}`}
       onAnimationEnd={finishAnimation}
     >
       <section
@@ -43,7 +52,7 @@ export default function LogoutConfirmationModal({ onCancel, onConfirm }) {
         aria-modal="true"
         aria-labelledby="logout-modal-title"
         aria-describedby="logout-modal-description"
-        className="logout-modal-panel relative w-full max-w-[25rem] rounded-2xl border border-[#292930] bg-[#15151B] p-5 text-center text-white shadow-[0_16px_48px_rgba(0,0,0,0.42)] sm:p-6"
+            className={`logout-modal-panel ${modalPanelClass} text-center`}
       >
         <button
           ref={closeButtonRef}
@@ -60,29 +69,29 @@ export default function LogoutConfirmationModal({ onCancel, onConfirm }) {
         </div>
         <h2
           id="logout-modal-title"
-          className="m-0 px-8 font-heading text-xl font-bold tracking-tight text-white sm:text-2xl"
+          className={modalTitleClass}
         >
           Confirm Logout
         </h2>
         <p
           id="logout-modal-description"
-          className="mx-auto mb-0 mt-2 max-w-[22rem] text-sm leading-6 text-[#A1A1AA]"
+          className={modalDescriptionClass}
         >
           Are you sure you want to log out of your account? You will need to
           sign in again to access the system.
         </p>
-        <div className="mt-6 flex justify-center gap-3">
+        <div className={modalActionsClass}>
           <button
             type="button"
             onClick={closeModal}
-            className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#292930] bg-[#1B1B22] px-4 text-sm font-bold text-[#D4D4D8] transition hover:bg-[#22222B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF4D5A] sm:max-w-36"
+            className={modalSecondaryButtonClass}
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={confirmLogout}
-            className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-[#FF4D5A] px-4 text-sm font-bold text-white shadow-sm shadow-[#FF4D5A]/20 transition hover:bg-[#E63946] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF929A] sm:max-w-36"
+            className={modalPrimaryButtonClass}
           >
             <LogOut aria-hidden="true" className="h-4 w-4" />
             Log Out

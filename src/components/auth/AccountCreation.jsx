@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { customerSupabase } from "../../utils/customerSupabase";
+import { modalOverlayClass, modalPanelClass } from "../common/ModalShell";
 import {
   CUSTOMER_PASSWORD_MIN_LENGTH,
   getCustomerPasswordError,
@@ -165,7 +166,7 @@ function AccountCreation() {
 
   return (
     <main
-      className="auth-modal-backdrop mobile-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-x-hidden overflow-y-auto px-3 py-3 sm:px-6 sm:py-4"
+      className={`${modalOverlayClass} auth-modal-backdrop z-50 overflow-x-hidden px-3 py-3 sm:px-6 sm:py-4`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) navigate("/");
       }}
@@ -176,7 +177,7 @@ function AccountCreation() {
         aria-labelledby="accountCreationTitle"
         aria-describedby="accountCreationDescription"
         aria-modal="true"
-        className="relative my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-xl overflow-y-auto rounded-3xl border border-white/10 bg-[#1B1B23] shadow-2xl shadow-black/50 sm:max-h-[calc(100dvh-2rem)]"
+        className={`${modalPanelClass} my-auto max-h-[calc(100dvh-1.5rem)] max-w-xl overflow-y-auto bg-[#1B1B23] p-0 sm:max-h-[calc(100dvh-2rem)]`}
       >
         <div className="h-1 w-full bg-gradient-to-r from-[#E63946] via-[#FF727D] to-[#E63946]" />
         <div className="p-5 sm:p-7">
@@ -456,7 +457,7 @@ function AccountCreation() {
       </section>
       {openPolicy && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 px-3 py-3 sm:px-6 sm:py-6"
+          className={`${modalOverlayClass} z-[60] bg-black/70 px-3 py-3 sm:px-6 sm:py-6`}
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setOpenPolicy(null);
@@ -466,7 +467,7 @@ function AccountCreation() {
             role="dialog"
             aria-modal="true"
             aria-labelledby={`${openPolicy}-policy-title`}
-            className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#1B1B23] shadow-2xl shadow-black/60 sm:max-h-[calc(100dvh-3rem)]"
+            className={`${modalPanelClass} flex max-h-[calc(100dvh-1.5rem)] max-w-2xl flex-col overflow-hidden bg-[#1B1B23] p-0 sm:max-h-[calc(100dvh-3rem)]`}
           >
             <header className="flex shrink-0 items-center justify-between gap-4 border-b border-white/10 p-4 sm:p-5">
               <h2 id={`${openPolicy}-policy-title`} className="font-heading text-xl font-extrabold text-[#F5F5F5]">

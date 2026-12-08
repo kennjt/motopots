@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import CustomerNavbar from "./customernavbar";
 import { showError, showSuccess, showWarning } from "../../utils/swal";
+import { modalOverlayClass, modalPanelClass } from "../common/ModalShell";
 import CustomerAddressBook from "./CustomerAddressBook";
 import { customerSupabase } from "../../utils/customerSupabase";
 import { useCustomerAuth } from "../../auth/customerAuthContext";
@@ -204,7 +205,7 @@ function ProfileSettings({ modal = false, onClose }) {
   if (modal) {
     return (
       <div
-        className="mobile-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        className={`${modalOverlayClass} z-50 bg-black/50`}
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) onClose();
         }}
@@ -213,7 +214,7 @@ function ProfileSettings({ modal = false, onClose }) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="profileTitle"
-          className="h-[36rem] max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-xl border border-white/10 bg-[#15151C] shadow-xl shadow-black/40"
+          className={`${modalPanelClass} h-[36rem] max-h-[calc(100dvh-2rem)] max-w-lg overflow-y-auto p-0`}
         >
           <header className="flex items-center justify-between border-b border-white/10 bg-[#22222B] px-5 py-4">
             <h2

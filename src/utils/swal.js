@@ -67,6 +67,27 @@ export function showClosedStore(title, text = "") {
   return showNotification({ icon: "error", title, text, timer: 5000 });
 }
 
+export function showTextInput({
+  title,
+  inputValue = "",
+  inputPlaceholder = "",
+  confirmText = "Save",
+  cancelText = "Cancel",
+}) {
+  return Swal.fire({
+    ...baseConfig,
+    title,
+    input: "text",
+    inputValue,
+    inputPlaceholder,
+    showCancelButton: true,
+    confirmButtonText: confirmText,
+    cancelButtonText: cancelText,
+    reverseButtons: true,
+    focusCancel: true,
+  });
+}
+
 export function showConfirm({ title, text, confirmText = "Yes, continue", cancelText = "Cancel", icon = "warning" }) {
   return Swal.fire({ ...baseConfig, icon, title, text, showCancelButton: true, confirmButtonText: confirmText, cancelButtonText: cancelText, reverseButtons: true, focusCancel: true });
 }

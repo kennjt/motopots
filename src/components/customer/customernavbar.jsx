@@ -4,6 +4,7 @@ import { formatMoney } from "../../data/menuData";
 import carticon from "../../assets/cart_icon.svg";
 import { showSuccess } from "../../utils/swal";
 import LogoutConfirmationModal from "../common/LogoutConfirmationModal";
+import { modalPanelClass } from "../common/ModalShell";
 import { ClipboardList, X } from "lucide-react";
 import { useCustomerAuth } from "../../auth/customerAuthContext";
 
@@ -384,7 +385,7 @@ function CustomerNavbar({
               {favoritesOpen && (
                 <div
                   id="customer-favorites-panel"
-                  className="relative z-50 flex h-[36rem] max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#15151C]/95 shadow-2xl shadow-black/40 backdrop-blur-xl"
+                  className={`${modalPanelClass} relative z-50 flex h-[36rem] max-h-[calc(100dvh-2rem)] max-w-lg flex-col overflow-hidden p-0 backdrop-blur-xl`}
                 >
                   <div className="flex items-center justify-between border-b border-white/10 bg-[#22222B]/70 px-4 py-3">
                     <div>

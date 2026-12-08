@@ -10,6 +10,7 @@ import { readEmployees } from "../../data/adminSettingsStorage";
 import { deleteDatabaseExpense, listExpenseEmployees, saveDatabaseExpense } from "../../data/expenseService";
 import { showConfirm, showSuccess } from "../../utils/swal";
 import { Skeleton } from "../common/Skeleton";
+import { modalOverlayClass, modalPanelClass } from "../common/ModalShell";
 
 const inputClass =
   "mt-1 block w-full rounded-lg border border-white/10 bg-[#22222B] px-3 py-2.5 text-sm text-[#F5F5F5] outline-none focus:border-[#E63946]/60";
@@ -98,7 +99,7 @@ function PageFrame({ title, description, state, children }) {
 function EditorModal({ title, onClose, children }) {
   return (
     <div
-          className="mobile-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4"
+          className={`${modalOverlayClass} z-[70] bg-black/70`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -107,7 +108,7 @@ function EditorModal({ title, onClose, children }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="inventoryEditorTitle"
-        className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-white/10 bg-[#15151C] p-5 shadow-2xl sm:p-6"
+        className={`${modalPanelClass} max-h-[92vh] max-w-xl overflow-y-auto`}
       >
         <div className="mb-5 flex items-center justify-between gap-4">
           <h3 id="inventoryEditorTitle" className="m-0 text-lg font-extrabold">

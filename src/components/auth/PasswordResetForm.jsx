@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { customerSupabase } from "../../utils/customerSupabase";
 import { showError, showSuccess } from "../../utils/swal";
 import { getCustomerPasswordError } from "../../utils/customerPassword";
+import { modalOverlayClass, modalPanelClass } from "../common/ModalShell";
 
 export default function PasswordResetForm() {
   const navigate = useNavigate();
@@ -40,10 +41,10 @@ export default function PasswordResetForm() {
   };
 
   return (
-    <div className="auth-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className={`${modalOverlayClass} auth-modal-backdrop z-50`}>
       <form
         onSubmit={submit}
-        className="w-full max-w-[25rem] space-y-4 rounded-2xl border border-white/10 bg-[#22222B] p-5 shadow-xl shadow-black/30"
+        className={`${modalPanelClass} max-w-[25rem] space-y-4 bg-[#22222B]`}
       >
         <h1 className="text-center text-2xl font-bold text-[#F5F5F5]">
           Create New Password

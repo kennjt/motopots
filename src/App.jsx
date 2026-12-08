@@ -43,17 +43,20 @@ function HomePage() {
       >
         <div className="mx-auto w-full pl-4 pr-4 sm:pl-6 sm:pr-6 lg:pl-8 lg:pr-0">
           <div className="grid grid-cols-1 items-center gap-10 sm:gap-8 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-6">
-            <Reveal className="order-2 min-w-0 max-w-4xl lg:order-1" delay={80}>
-              <p className="mb-2 font-sans text-sm font-extrabold uppercase tracking-[3px] text-[#E63946]">
+            <Reveal
+              className="order-2 min-w-0 max-w-4xl text-center sm:text-left lg:order-1"
+              delay={80}
+            >
+              <p className="mb-0 font-sans text-sm font-extrabold uppercase tracking-[3px] text-[#E63946]">
                 Welcome to
               </p>
 
-              <h1 className="hero-heading mb-1 italic">
-                <span className="hero-brand block text-[clamp(42px,10vw,80px)] text-[#F5F5F5] ">
+              <h1 className="hero-heading mb-0 italic">
+                <span className="hero-brand block text-[clamp(55px,10vw,80px)] text-[#F5F5F5] ">
                   Motopot's
                 </span>
 
-                <span className="mt-0 block text-[clamp(24px,4.5vw,28px)] text-[#F5F5F5]">
+                <span className="mt-3 block text-[clamp(24px,4.5vw,28px)] text-[#F5F5F5]">
                   <span className="hero-accent">Food House</span>
                 </span>
               </h1>
@@ -64,7 +67,7 @@ function HomePage() {
                 sales in one simple system.
               </p>
 
-              <ul className="mb-0 flex list-none flex-wrap gap-2 p-0 font-sans">
+              <ul className="mb-0 flex list-none flex-wrap justify-center gap-2 p-0 font-sans sm:justify-start">
                 {["Bacolod Chicken Inasal", "Takoyaki", "Halo-Halo"].map(
                   (item) => (
                     <li
@@ -156,12 +159,12 @@ function HomePage() {
                 className="order-2 min-w-0 lg:order-1 lg:col-span-7"
                 delay={80}
               >
-                <h1 className="hero-heading mb-1 italic">
-                  <span className="hero-brand block text-[clamp(42px,10vw,80px)] text-[#F5F5F5]">
+                <h1 className="hero-heading mb-0 italic">
+                  <span className="hero-brand block text-[clamp(55px,10vw,80px)] text-[#F5F5F5]">
                     Motopot's
                   </span>
 
-                  <span className="mt-0 block text-[clamp(24px,4.5vw,28px)] text-[#F5F5F5]">
+                  <span className="mt-3 block text-[clamp(24px,4.5vw,28px)] text-[#F5F5F5]">
                     <span className="hero-accent">Food House</span>
                   </span>
                 </h1>

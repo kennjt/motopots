@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { customerSupabase } from "../../utils/customerSupabase";
+import { modalPanelClass } from "../common/ModalShell";
 
 const inputClassName =
   "w-full rounded-xl border border-white/10 bg-[#15151C] px-4 py-3 text-[#F5F5F5] outline-none transition placeholder:text-[#A1A1AA] focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20";
@@ -39,7 +40,7 @@ function ForgotPasswordForm({ onClose, onBackToLogin }) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="forgot-password-title"
-      className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-[25rem] space-y-4 overflow-y-auto rounded-2xl border border-white/10 bg-[#22222B] p-5 shadow-xl shadow-black/30"
+      className={`${modalPanelClass} max-h-[calc(100dvh-1.5rem)] max-w-[25rem] space-y-4 overflow-y-auto bg-[#22222B]`}
     >
       <button
         type="button"
