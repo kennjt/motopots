@@ -68,8 +68,7 @@ export default function LogoutConfirmationModal({ onCancel, onConfirm }) {
           id="logout-modal-description"
           className="mx-auto mb-0 mt-2 max-w-[22rem] text-sm leading-6 text-[#A1A1AA]"
         >
-          Are you sure you want to log out of your account? You will need to
-          sign in again to access the system.
+          Are you sure you want to log out of your account?
         </p>
         <div className="mt-6 flex justify-center gap-3">
           <button

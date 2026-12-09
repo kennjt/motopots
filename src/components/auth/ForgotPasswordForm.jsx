@@ -39,7 +39,7 @@ function ForgotPasswordForm({ onClose, onBackToLogin }) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="forgot-password-title"
-      className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-[25rem] space-y-4 overflow-y-auto rounded-2xl border border-white/10 bg-[#22222B] p-5 shadow-xl shadow-black/30"
+      className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-[25rem] space-y-4 overflow-y-auto rounded-2xl border border-white/15 bg-[#22222B]/65 p-5 shadow-2xl shadow-black/50 backdrop-blur-2xl"
     >
       <button
         type="button"

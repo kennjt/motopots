@@ -176,16 +176,11 @@ function AccountCreation() {
         aria-labelledby="accountCreationTitle"
         aria-describedby="accountCreationDescription"
         aria-modal="true"
-        className="relative my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-xl overflow-y-auto rounded-3xl border border-white/10 bg-[#1B1B23] shadow-2xl shadow-black/50 sm:max-h-[calc(100dvh-2rem)]"
-      >
-        <div className="h-1 w-full bg-gradient-to-r from-[#E63946] via-[#FF727D] to-[#E63946]" />
+        className="relative my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-xl overflow-y-auto rounded-3xl border border-white/15 bg-[#1B1B23]/75 shadow-2xl shadow-black/50 backdrop-blur-2xl sm:max-h-[calc(100dvh-2rem)]">
         <div className="p-5 sm:p-7">
+        <div className="pointer-events-none absolute inset-0 -z-10 rounded-2xl bg-gradient-to-br from-[#E63946]/10 via-transparent to-transparent" />
           <header className="mb-6 flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <p className="mb-2 inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.18em] text-[#FF727D]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#E63946]" />
-                Motopot&apos;s Food House
-              </p>
               <h1
                 id="accountCreationTitle"
                 className="font-heading text-3xl font-extrabold leading-tight text-[#F5F5F5]"

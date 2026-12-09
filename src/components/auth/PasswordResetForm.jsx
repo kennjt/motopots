@@ -40,10 +40,10 @@ export default function PasswordResetForm() {
   };
 
   return (
-    <div className="auth-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="auth-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
       <form
         onSubmit={submit}
-        className="w-full max-w-[25rem] space-y-4 rounded-2xl border border-white/10 bg-[#22222B] p-5 shadow-xl shadow-black/30"
+        className="w-full max-w-[25rem] space-y-4 rounded-2xl border border-white/15 bg-[#22222B]/75 p-5 shadow-2xl shadow-black/50 backdrop-blur-2xl"
       >
         <h1 className="text-center text-2xl font-bold text-[#F5F5F5]">
           Create New Password
@@ -57,7 +57,7 @@ export default function PasswordResetForm() {
           onChange={(event) => setPassword(event.target.value)}
           placeholder="New password"
           required
-          className="w-full rounded-xl border border-white/10 bg-[#15151C] px-4 py-3 text-[#F5F5F5] outline-none focus:border-[#E63946]"
+          className="w-full rounded-xl border border-white/15 bg-white/[0.06] px-4 py-3 text-[#F5F5F5] outline-none backdrop-blur-md transition placeholder:text-[#71717A] focus:border-[#E63946] focus:ring-4 focus:ring-[#E63946]/10"
         />
         <input
           type="password"
@@ -65,7 +65,7 @@ export default function PasswordResetForm() {
           onChange={(event) => setConfirmPassword(event.target.value)}
           placeholder="Confirm new password"
           required
-          className="w-full rounded-xl border border-white/10 bg-[#15151C] px-4 py-3 text-[#F5F5F5] outline-none focus:border-[#E63946]"
+          className="w-full rounded-xl border border-white/15 bg-white/[0.06] px-4 py-3 text-[#F5F5F5] outline-none backdrop-blur-md transition placeholder:text-[#71717A] focus:border-[#E63946] focus:ring-4 focus:ring-[#E63946]/10"
         />
         <p className="text-xs text-[#A1A1AA]">
           Use at least 8 characters, one letter, and one number.

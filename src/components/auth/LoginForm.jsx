@@ -141,8 +141,9 @@ function LoginForm({
       role="dialog"
       aria-modal="true"
       aria-label={isCustomer ? "User sign in" : "Admin sign in"}
-      className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-[25rem] space-y-4 overflow-y-auto rounded-2xl border border-white/10 bg-[#22222B] p-5 shadow-xl shadow-black/30 sm:max-h-[calc(100dvh-2rem)]"
+      className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-[25rem] space-y-4 overflow-y-auto rounded-2xl border border-white/15 bg-[#22222B]/65 p-5 shadow-2xl shadow-black/40 backdrop-blur-2xl sm:max-h-[calc(100dvh-2rem)]"
     >
+    <div className="pointer-events-none absolute inset-0 -z-10 rounded-2xl bg-gradient-to-br from-[#E63946]/10 via-transparent to-transparent" />
       <div className="-mb-2 flex justify-end">
         <button
           type="button"
@@ -193,7 +194,7 @@ function LoginForm({
 
       <div>
         <label className="mb-1.5 block text-sm font-bold text-[#F5F5F5]">
-          {isCustomer ? "Email" : "Username / Email"}
+          {isCustomer ? "Email" : "Username"}
         </label>
 
         <input
