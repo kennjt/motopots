@@ -814,7 +814,7 @@ function CustomerDashboard() {
                         className={`store-status-badge mb-5 flex w-fit max-w-full items-start gap-2.5 rounded-full border px-3.5 py-2 text-xs font-extrabold tracking-[0.08em] sm:text-sm ${storeStatus === "open" ? "store-status-open" : "store-status-closed"}`}
                       >
                         <span
-                          className={`mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full ${storeStatus === "open" ? "bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]" : "bg-[#E63946] shadow-[0_0_10px_rgba(230,57,70,0.8)]"}`}
+                          className={`self-center h-2.5 w-2.5 shrink-0 rounded-full ${storeStatus === "open" ? "bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]" : "bg-[#E63946] shadow-[0_0_10px_rgba(230,57,70,0.8)]"}`}
                         />
                         <span>{storeStatus === "open" ? "OPEN NOW" : "CLOSED"}</span>
                         {storeStatus === "closed" && (

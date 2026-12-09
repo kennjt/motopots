@@ -359,7 +359,13 @@ function Checkout({
             <h2 className="text-xl font-extrabold text-[#F5F5F5]">
               Order Type
             </h2>
-            <label className="mt-4 block cursor-pointer rounded-xl border border-[#E63946] bg-[#E63946]/10 p-4">
+            <label
+              className={`mt-4 block cursor-pointer rounded-xl border p-4 transition-all duration-200 ${
+                orderType === "Dine-in"
+                  ? "border-[#E63946] bg-[#E63946]/10 ring-1 ring-[#E63946]/30"
+                  : "border-white/10 bg-[#22222B] hover:border-[#E63946]/50"
+              }`}
+            >
               <input
                 type="radio"
                 name="orderType"
@@ -373,7 +379,13 @@ function Checkout({
                 Eat at the restaurant.
               </span>
             </label>
-            <label className="mt-4 block cursor-pointer rounded-xl border border-[#E63946] bg-[#E63946]/10 p-4">
+              <label
+                className={`mt-4 block cursor-pointer rounded-xl border p-4 transition-all duration-200 ${
+                  orderType === "Pickup"
+                    ? "border-[#E63946] bg-[#E63946]/10 ring-1 ring-[#E63946]/30"
+                    : "border-white/10 bg-[#22222B] hover:border-[#E63946]/50"
+                }`}
+              >
               <input
                 type="radio"
                 name="orderType"
@@ -387,7 +399,13 @@ function Checkout({
                 Collect your order at the restaurant.
               </span>
             </label>
-            <label className="mt-4 block cursor-pointer rounded-xl border border-[#E63946] bg-[#E63946]/10 p-4">
+            <label
+              className={`mt-4 block cursor-pointer rounded-xl border p-4 transition-all duration-200 ${
+                orderType === "Delivery"
+                  ? "border-[#E63946] bg-[#E63946]/10 ring-1 ring-[#E63946]/30"
+                  : "border-white/10 bg-[#22222B] hover:border-[#E63946]/50"
+              }`}
+            >
               <input
                 type="radio"
                 name="orderType"

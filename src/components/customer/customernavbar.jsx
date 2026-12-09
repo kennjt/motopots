@@ -78,11 +78,12 @@ function readCustomerName() {
     const profile = JSON.parse(
       localStorage.getItem("motopots-profile") || "{}",
     );
-    const name = typeof profile.name === "string"
-      ? profile.name.trim()
-      : typeof profile.fullName === "string"
-        ? profile.fullName.trim()
-        : "";
+    const name =
+      typeof profile.name === "string"
+        ? profile.name.trim()
+        : typeof profile.fullName === "string"
+          ? profile.fullName.trim()
+          : "";
     return name.split(/\s+/)[0] || "";
   } catch {
     return "";
@@ -117,7 +118,8 @@ function CustomerNavbar({
     navigate("/?login=user");
   };
   const [editingNotes, setEditingNotes] = useState({});
-  const displayedCustomerName = customer?.name?.trim().split(/\s+/)[0] || customerName;
+  const displayedCustomerName =
+    customer?.name?.trim().split(/\s+/)[0] || customerName;
   const cartRef = useRef(null);
   const favoritesRef = useRef(null);
   const settingsRef = useRef(null);
@@ -176,7 +178,18 @@ function CustomerNavbar({
 
   return (
     <>
-      <nav className="sticky top-0 z-40 bg-transparent py-2.5">
+        <nav
+              className="sticky top-0 z-40 bg-[#0B0B0F] py-2.5"
+              style={{
+                backgroundImage: `
+                  radial-gradient(ellipse 55% 160px at 8% 0%, rgba(230, 57, 70, 0.20), transparent 72%),
+                  radial-gradient(ellipse 48% 150px at 92% 30%, rgba(112, 15, 22, 0.28), transparent 74%),
+                  radial-gradient(ellipse 58% 170px at 22% 70%, rgba(201, 45, 58, 0.15), transparent 76%),
+                  radial-gradient(ellipse 52% 150px at 86% 100%, rgba(230, 57, 70, 0.18), transparent 74%)
+                `,
+                backgroundColor: "#0B0B0F",
+              }}
+        >
         <div className="relative mx-auto flex w-full flex-wrap items-center justify-between gap-x-1 px-3 sm:gap-x-3 sm:px-4 lg:px-6 2xl:px-4">
           <Link
             to="/customer"
@@ -252,11 +265,17 @@ function CustomerNavbar({
                                 )}
                               </div>
                               <span className="font-heading shrink-0 text-sm font-bold text-[#E63946]">
-                                {item.promotionApplied === true && (item.regularUnitPrice ?? 0) > (item.finalUnitPrice ?? item.price ?? 0) && (
-                                  <span className="mr-1 text-xs text-[#A1A1AA] line-through">
-                                    {formatMoney(item.regularUnitPrice * item.quantity)}
-                                  </span>
-                                )}
+                                {item.promotionApplied === true &&
+                                  (item.regularUnitPrice ?? 0) >
+                                    (item.finalUnitPrice ??
+                                      item.price ??
+                                      0) && (
+                                    <span className="mr-1 text-xs text-[#A1A1AA] line-through">
+                                      {formatMoney(
+                                        item.regularUnitPrice * item.quantity,
+                                      )}
+                                    </span>
+                                  )}
                                 {formatMoney(
                                   (item.finalUnitPrice ?? item.price) *
                                     item.quantity,
@@ -361,9 +380,14 @@ function CustomerNavbar({
             </div>
             <div
               ref={favoritesRef}
-              className={favoritesOpen ? "mobile-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4" : "hidden"}
+              className={
+                favoritesOpen
+                  ? "mobile-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4"
+                  : "hidden"
+              }
               onClick={(event) => {
-                if (event.target === event.currentTarget) setFavoritesOpen(false);
+                if (event.target === event.currentTarget)
+                  setFavoritesOpen(false);
               }}
             >
               <button
