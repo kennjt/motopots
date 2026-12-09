@@ -35,16 +35,17 @@ export default function LogoutConfirmationModal({ onCancel, onConfirm }) {
 
   return (
     <div
-      className={`logout-modal-overlay mobile-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/65 p-4 backdrop-blur-[2px] sm:p-6 ${closing ? "is-closing pointer-events-none" : ""}`}
-      onAnimationEnd={finishAnimation}
+className={`logout-modal-overlay mobile-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/65 p-4 backdrop-blur-sm sm:p-6 ${closing ? "is-closing pointer-events-none" : ""}`}
+onAnimationEnd={finishAnimation}
     >
       <section
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="logout-modal-title"
         aria-describedby="logout-modal-description"
-        className="logout-modal-panel relative w-full max-w-[25rem] rounded-2xl border border-[#292930] bg-[#15151B] p-5 text-center text-white shadow-[0_16px_48px_rgba(0,0,0,0.42)] sm:p-6"
+        className="logout-modal-panel relative w-full max-w-[25rem] rounded-2xl !border !border-white/20 !bg-[#15151B]/60 p-5 text-center text-white shadow-[0_16px_48px_rgba(0,0,0,0.42)] !backdrop-blur-2xl sm:p-6"
       >
+         <div className="pointer-events-none absolute inset-0 -z-10 rounded-2xl bg-gradient-to-br from-[#E63946]/10 via-transparent to-transparent" />
         <button
           ref={closeButtonRef}
           type="button"

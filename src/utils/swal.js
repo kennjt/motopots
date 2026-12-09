@@ -14,7 +14,13 @@ const baseConfig = {
   },
 };
 
-function showNotification({ icon, title, text = "", timer, desktopToastPosition }) {
+function showNotification({
+  icon,
+  title,
+  text = "",
+  timer,
+  desktopToastPosition,
+}) {
   const isMobile =
     typeof window !== "undefined" &&
     window.matchMedia("(max-width: 640px)").matches;
@@ -67,6 +73,22 @@ export function showClosedStore(title, text = "") {
   return showNotification({ icon: "error", title, text, timer: 5000 });
 }
 
-export function showConfirm({ title, text, confirmText = "Yes, continue", cancelText = "Cancel", icon = "warning" }) {
-  return Swal.fire({ ...baseConfig, icon, title, text, showCancelButton: true, confirmButtonText: confirmText, cancelButtonText: cancelText, reverseButtons: true, focusCancel: true });
+export function showConfirm({
+  title,
+  text,
+  confirmText = "Yes, continue",
+  cancelText = "Cancel",
+  icon = "warning",
+}) {
+  return Swal.fire({
+    ...baseConfig,
+    icon,
+    title,
+    text,
+    showCancelButton: true,
+    confirmButtonText: confirmText,
+    cancelButtonText: cancelText,
+    reverseButtons: true,
+    focusCancel: true,
+  });
 }
