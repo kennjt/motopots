@@ -12,7 +12,6 @@ import {
   saveOrders,
 } from "../../data/orderStorage";
 import { showConfirm, showError, showSuccess } from "../../utils/swal";
-import { modalOverlayClass, modalPanelClass } from "../common/ModalShell";
 import { uploadPaymentProof } from "../../data/paymentProofStorage";
 import {
   clearGcashPaymentRetryAttempt,
@@ -436,8 +435,8 @@ function MyOrder({ modal = false, onClose, orders: providedOrders, onOrdersChang
   };
 
   const cancelDialog = cancelTarget && (
-    <div className={`${modalOverlayClass} z-[60] bg-black/60`} role="presentation">
-      <section role="alertdialog" aria-modal="true" aria-labelledby="cancel-order-title" className={`${modalPanelClass} max-w-md`}>
+    <div className="mobile-modal-backdrop fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" role="presentation">
+      <section role="alertdialog" aria-modal="true" aria-labelledby="cancel-order-title" className="w-full max-w-md rounded-2xl border border-white/10 bg-[#15151C] p-6 shadow-2xl shadow-black/40">
         <h2 id="cancel-order-title" className="text-xl font-extrabold text-[#F5F5F5]">Request Cancellation?</h2>
         <p className="mt-2 text-sm leading-relaxed text-[#A1A1AA]">Your order will remain active unless an admin approves your cancellation request.</p>
         <label className="mt-4 block text-xs font-bold text-[#A1A1AA]">
@@ -459,8 +458,8 @@ function MyOrder({ modal = false, onClose, orders: providedOrders, onOrdersChang
   );
 
   const retryDialog = retryTarget && (
-    <div className={`${modalOverlayClass} z-[60] bg-black/60`} role="presentation">
-      <section role="dialog" aria-modal="true" aria-labelledby="retry-gcash-title" className={`${modalPanelClass} max-w-md`}>
+    <div className="mobile-modal-backdrop fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" role="presentation">
+      <section role="dialog" aria-modal="true" aria-labelledby="retry-gcash-title" className="w-full max-w-md rounded-2xl border border-white/10 bg-[#15151C] p-6 shadow-2xl shadow-black/40">
         <h2 id="retry-gcash-title" className="text-xl font-extrabold text-[#F5F5F5]">Retry GCash Payment</h2>
         <p className="mt-2 text-sm leading-relaxed text-[#A1A1AA]">Your previous GCash attempt was rejected. Submit a new reference number and replacement proof for staff verification.</p>
         <label className="mt-4 block text-xs font-bold text-[#A1A1AA]">
@@ -497,8 +496,8 @@ function MyOrder({ modal = false, onClose, orders: providedOrders, onOrdersChang
   );
 
   const gcashPaymentDialog = gcashPaymentTarget && (
-    <div className={`${modalOverlayClass} z-[60] bg-black/60`} role="presentation">
-      <section role="dialog" aria-modal="true" aria-labelledby="gcash-payment-title" className={`${modalPanelClass} max-w-md`}>
+    <div className="mobile-modal-backdrop fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" role="presentation">
+      <section role="dialog" aria-modal="true" aria-labelledby="gcash-payment-title" className="w-full max-w-md rounded-2xl border border-white/10 bg-[#15151C] p-6 shadow-2xl shadow-black/40">
         <h2 id="gcash-payment-title" className="text-xl font-extrabold text-[#F5F5F5]">Submit GCash Payment</h2>
         <p className="mt-2 text-sm leading-relaxed text-[#A1A1AA]">Your delivery fee is confirmed and your final total is {money(gcashPaymentTarget.total)}. Submit your reference number and proof for staff verification.</p>
         <label className="mt-4 block text-xs font-bold text-[#A1A1AA]">
@@ -603,7 +602,7 @@ function MyOrder({ modal = false, onClose, orders: providedOrders, onOrdersChang
   if (modal) {
     return (
       <div
-        className={`${modalOverlayClass} z-50 bg-black/50`}
+        className="mobile-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) onClose();
         }}
@@ -612,7 +611,7 @@ function MyOrder({ modal = false, onClose, orders: providedOrders, onOrdersChang
           role="dialog"
           aria-modal="true"
           aria-labelledby="ordersTitle"
-          className={`${modalPanelClass} h-[36rem] max-h-[calc(100dvh-2rem)] max-w-lg overflow-y-auto p-0`}
+          className="h-[36rem] max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-xl border border-white/10 bg-[#15151C] shadow-xl shadow-black/40"
         >
           <header className="flex items-center justify-between border-b border-white/10 bg-[#22222B] px-5 py-4">
             <h2

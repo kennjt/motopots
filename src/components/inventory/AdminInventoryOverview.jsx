@@ -25,7 +25,6 @@ import {
 } from "../../data/inventoryStorage";
 import { showConfirm, showSuccess } from "../../utils/swal";
 import { Skeleton } from "../common/Skeleton";
-import { modalOverlayClass, modalPanelClass } from "../common/ModalShell";
 
 const emptyDraft = {
   name: "",
@@ -83,10 +82,10 @@ function StatCard({ label, value, icon: Icon, tone }) {
 function InventoryModal({ title, children, onClose, maxWidth = "max-w-xl" }) {
   return (
     <div
-          className={`${modalOverlayClass} z-[70] bg-black/70`}
+          className="mobile-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4"
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
-      <section className={`${modalPanelClass} max-h-[92vh] ${maxWidth} overflow-y-auto`}>
+      <section className={`max-h-[92vh] w-full ${maxWidth} overflow-y-auto rounded-2xl border border-white/10 bg-[#15151C] p-5 shadow-2xl sm:p-6`}>
         <div className="mb-5 flex items-center justify-between gap-4">
           <h2 className="m-0 text-lg font-extrabold">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Close dialog" className="rounded-lg p-1 text-[#A1A1AA] hover:bg-white/[0.06] hover:text-white">

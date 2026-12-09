@@ -24,7 +24,6 @@ import {
   showSuccess,
   showWarning,
 } from "../../utils/swal";
-import { modalOverlayClass, modalPanelClass } from "../common/ModalShell";
 import { hasReusableOrderSubmissionProof } from "../../data/orderSubmissionService";
 import { useCustomerAuth } from "../../auth/customerAuthContext";
 
@@ -651,7 +650,7 @@ function Checkout({
       </div>
       {addressManagerOpen && (
         <div
-          className={`${modalOverlayClass} z-[70] bg-black/35`}
+          className="mobile-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
@@ -664,7 +663,7 @@ function Checkout({
             role="dialog"
             aria-modal="true"
             aria-labelledby="address-manager-title"
-            className={`${modalPanelClass} max-h-[calc(100dvh-2rem)] max-w-3xl overflow-y-auto bg-[#22222B]`}
+            className="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/10 bg-[#22222B] p-5 shadow-xl shadow-black/30 sm:p-6"
           >
             <div className="flex items-start justify-between gap-4">
               <div>

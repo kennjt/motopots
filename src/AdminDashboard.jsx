@@ -11,10 +11,6 @@ import {
 } from "./data/orderStorage";
 import { ImageWithSkeleton, Skeleton } from "./components/common/Skeleton";
 import { showConfirm, showError, showSuccess, showWarning } from "./utils/swal";
-import {
-  modalOverlayClass,
-  modalPanelClass,
-} from "./components/common/ModalShell";
 import AdminMenuCatalog from "./components/admin/AdminMenuCatalog";
 import { isCashPaymentSaving } from "./data/paymentUi";
 import { useEmployeeAuth } from "./auth/employeeAuthContext";
@@ -1904,7 +1900,7 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
       </div>
       {statusChange && (
         <div
-          className={`${modalOverlayClass} z-[80] bg-black/70`}
+          className="mobile-modal-backdrop fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setStatusChange(null);
           }}
@@ -1913,7 +1909,7 @@ function AdminDashboard({ embedded = false, page = "overview", showPageHeading =
             role="dialog"
             aria-modal="true"
             aria-labelledby="statusChangeTitle"
-            className={`${modalPanelClass} max-w-lg text-left`}
+            className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#15151C] p-5 shadow-2xl sm:p-6"
           >
             <h2 id="statusChangeTitle" className="m-0 text-lg font-extrabold">
               {statusChange.cancellationDecision === true

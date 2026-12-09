@@ -8,7 +8,6 @@ import {
 } from "../../data/expenseService";
 import { formatMoney } from "../../data/menuData";
 import { showConfirm, showSuccess } from "../../utils/swal";
-import { modalOverlayClass, modalPanelClass } from "../common/ModalShell";
 import { Skeleton } from "../common/Skeleton";
 
 const categories = [
@@ -382,7 +381,7 @@ export default function AdminExpenses() {
 
       {editorOpen && (
         <div
-          className={`${modalOverlayClass} z-[70] bg-black/70`}
+          className="mobile-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !saving)
               setEditorOpen(false);
@@ -392,7 +391,7 @@ export default function AdminExpenses() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="expenseEditorTitle"
-            className={`${modalPanelClass} max-h-[92vh] max-w-xl overflow-y-auto`}
+            className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-white/10 bg-[#15151C] p-5 shadow-2xl sm:p-6"
           >
             <h3
               id="expenseEditorTitle"

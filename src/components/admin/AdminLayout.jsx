@@ -14,6 +14,7 @@ import {
   ReceiptText,
   Settings,
   ShoppingBag,
+  Users,
 } from "lucide-react";
 import { showSuccess } from "../../utils/swal";
 import LogoutConfirmationModal from "../common/LogoutConfirmationModal";
@@ -38,6 +39,12 @@ const navigation = [
     label: "Inventory",
     path: "/staff/inventory",
     icon: Package,
+    roles: ["owner", "staff"],
+  },
+  {
+    label: "Customer",
+    path: "/staff/customers",
+    icon: Users,
     roles: ["owner", "staff"],
   },
   {
@@ -68,6 +75,11 @@ export default function AdminLayout() {
     month: "long",
     day: "numeric",
     year: "numeric",
+    timeZone: "Asia/Manila",
+  });
+  const compactTodayLabel = now.toLocaleDateString("en-PH", {
+    month: "short",
+    day: "numeric",
     timeZone: "Asia/Manila",
   });
 
@@ -206,7 +218,7 @@ export default function AdminLayout() {
       </aside>
 
       <div className="admin-main-content flex h-screen min-w-0 flex-col lg:ml-[248px]">
-        <header className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-3 border-b border-white/[0.07] bg-[#0B0B0F]/95 px-4 py-3 backdrop-blur sm:px-7 lg:px-8">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/[0.07] px-4 py-3 sm:px-7 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -234,13 +246,13 @@ export default function AdminLayout() {
                   ? "Open"
                   : "Closed"}
             </div>
-            <p className="m-0 max-w-[8rem] text-right text-[9px] font-semibold leading-tight text-[#A1A1AA] sm:hidden">
-              {todayLabel}
+            <p className="m-0 text-[10px] font-semibold text-[#A1A1AA] sm:hidden">
+              {compactTodayLabel}
             </p>
             <p className="m-0 hidden text-xs font-semibold text-[#A1A1AA] sm:block">
               {todayLabel}
             </p>
-            <NotificationCenter audience="admin" />
+            <NotificationCenter audience="admin" manageNotices />
           </div>
         </header>
         <div
