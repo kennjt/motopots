@@ -41,6 +41,36 @@ function assertUnique(values, label) {
   });
 }
 
+function normalizedName(value) {
+  return String(value ?? "").trim().toLowerCase();
+}
+
+function assertValidOptionGroupNames(groups, originalGroups = []) {
+  const originalById = new Map(
+    originalGroups
+      .filter((group) => group.id)
+      .map((group) => [group.id, group]),
+  );
+  const groupsByName = new Map();
+
+  groups.forEach((group) => {
+    const name = normalizedName(group.name);
+    const original = group.id ? originalById.get(group.id) : null;
+    const unchangedExistingGroup = Boolean(
+      original && normalizedName(original.name) === name,
+    );
+    const entries = groupsByName.get(name) || [];
+    entries.push({ unchangedExistingGroup });
+    groupsByName.set(name, entries);
+  });
+
+  groupsByName.forEach((entries) => {
+    if (entries.length > 1 && entries.some((entry) => !entry.unchangedExistingGroup)) {
+      throw new Error("Option group names contains duplicates.");
+    }
+  });
+}
+
 function optionPayload(option) {
   return {
     id: option.id ?? null,
@@ -51,7 +81,7 @@ function optionPayload(option) {
   };
 }
 
-function buildOptionGroups(product) {
+export function buildOptionGroups(product) {
   const groups = (product.optionGroups || []).map((group) => ({
     id: group.id ?? null,
     name: group.name,
@@ -62,37 +92,29 @@ function buildOptionGroups(product) {
     sortOrder: group.sortOrder == null ? 0 : Number(group.sortOrder),
     options: (group.options || []).map(optionPayload),
   }));
-  groups.forEach((group) => {
-    if (group.name?.toLowerCase() === "add-ons" && (product.addOns || []).length) {
-      const existingOptions = new Map(group.options.map((option) => [option.name.toLowerCase(), option]));
-      group.options = (product.addOns || []).map((option) => optionPayload({
-        ...option,
-        id: isUuid(option.id) ? option.id : existingOptions.get(option.label?.trim().toLowerCase())?.id,
-      }));
-    }
-    if (group.name?.toLowerCase() === "flavors" && (product.flavors || []).length) {
-      const existingOptions = new Map(group.options.map((option) => [option.name, option]));
-      group.options = (product.flavors || []).map((label) => optionPayload({ id: existingOptions.get(label)?.id, label, price: 0 }));
-    }
-  });
-  const findGroup = (name, selectionType) => groups.find(
-    (group) => group.name?.toLowerCase() === name.toLowerCase(),
-  ) || { id: null, name, selectionType, required: false, minSelections: 0, maxSelections: null, sortOrder: groups.length, options: [] };
-
-  if ((product.addOns || []).length) {
-    const group = findGroup("Add-ons", "MULTIPLE");
-    const existingOptions = new Map(group.options.map((option) => [option.name.toLowerCase(), option]));
-    group.options = product.addOns.map((option) => optionPayload({
-      ...option,
-      id: isUuid(option.id) ? option.id : existingOptions.get(option.label?.trim().toLowerCase())?.id,
-    }));
-    if (!groups.includes(group)) groups.push(group);
+  if ((product.addOns || []).length && !groups.some((group) => group.name?.trim().toLowerCase() === "add-ons")) {
+    groups.push({
+      id: null,
+      name: "Add-ons",
+      selectionType: "MULTIPLE",
+      required: false,
+      minSelections: 0,
+      maxSelections: null,
+      sortOrder: groups.length,
+      options: product.addOns.map(optionPayload),
+    });
   }
-  if ((product.flavors || []).length) {
-    const group = findGroup("Flavors", "SINGLE");
-    const existingOptions = new Map(group.options.map((option) => [option.name, option]));
-    group.options = product.flavors.map((label) => optionPayload({ id: existingOptions.get(label)?.id, label, price: 0 }));
-    if (!groups.includes(group)) groups.push(group);
+  if ((product.flavors || []).length && !groups.some((group) => group.name?.trim().toLowerCase() === "flavors")) {
+    groups.push({
+      id: null,
+      name: "Flavors",
+      selectionType: "SINGLE",
+      required: false,
+      minSelections: 0,
+      maxSelections: null,
+      sortOrder: groups.length,
+      options: product.flavors.map((label) => optionPayload({ label, price: 0 })),
+    });
   }
   return groups;
 }
@@ -160,7 +182,10 @@ function validateProduct(product, groups, promotionsEnabled = PROMOTIONS_ENABLED
     if (promotionsEnabled) validatePromotionalPrice(variant.promoPrice, regularPrice, `Promotional price for ${variant.label}`);
   });
 
-  assertUnique(groups.map((group) => group.name), "Option group names");
+  assertValidOptionGroupNames(
+    groups,
+    product.originalOptionGroups || (product.itemId ? product.optionGroups || [] : []),
+  );
   assertUnique(groups.filter((group) => group.id).map((group) => requireUuid(group.id, "Option group ID")), "Option group IDs");
   const optionIds = [];
   groups.forEach((group) => {
@@ -263,6 +288,21 @@ export async function saveCatalogProduct(product, { imageFile = null, promotions
     throwQueryError("Unable to save promotional prices", promotionError);
   }
   return { itemId: data, previousPhoto: product.photo || null, photo };
+}
+
+export async function updateCatalogProductAvailability(product, available) {
+  const itemId = requireUuid(product?.itemId || product?.id, "Menu item ID");
+  const { data, error } = await supabase
+    .from("menu_item")
+    .update({ is_available: available === true })
+    .eq("item_id", itemId)
+    .select("item_id, is_available")
+    .single();
+  throwQueryError("Unable to update menu item availability", error);
+  if (!data || data.item_id !== itemId) {
+    throw new Error("The database did not confirm the selected menu item's availability update.");
+  }
+  return data;
 }
 
 export async function deleteCatalogProduct(product) {

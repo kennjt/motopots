@@ -30,7 +30,7 @@ vi.mock("../../data/catalogService", () => ({
 
 const { default: AdminMenuCatalog } = await import("./AdminMenuCatalog");
 
-const itemId = "10000000-0000-4000-8000-000000000001";
+const itemId = "20000000-0000-4000-8000-000000000007";
 const firstVariantId = "20000000-0000-4000-8000-000000000001";
 const secondVariantId = "20000000-0000-4000-8000-000000000002";
 const categoryId = "30000000-0000-4000-8000-000000000001";
@@ -42,10 +42,10 @@ function makeCatalog() {
       id: itemId,
       itemId,
       categoryId,
-      name: "Rice Meal",
+      name: "Regular Fries",
       description: "A test meal",
       photo: null,
-      category: "Meals",
+      category: "Takoyaki",
       available: true,
       variants: [
         { id: firstVariantId, label: "Regular", price: 100, regularPrice: 100, promoPrice: 80, isPromo: true, available: true },
@@ -94,6 +94,19 @@ function installMockRpc() {
   supabaseMock.rpc.mockImplementation(rpcMock);
 }
 
+function installAvailabilityQuery(result = { item_id: itemId, is_available: true }, error = null) {
+  const chain = {};
+  ["update", "eq", "select"].forEach((method) => {
+    chain[method] = vi.fn(() => chain);
+  });
+  chain.single = vi.fn(async () => {
+    if (result?.is_available != null) currentCatalog.items[0].available = result.is_available;
+    return { data: result, error };
+  });
+  supabaseMock.from.mockReturnValue(chain);
+  return chain;
+}
+
 async function renderCatalog(role = "owner") {
   authMock.mockReturnValue({ role });
   render(<AdminMenuCatalog showHeading={false} promotionsEnabled />);
@@ -123,6 +136,33 @@ afterEach(() => {
 });
 
 describe("AdminMenuCatalog promotional component", () => {
+  it("makes an unavailable product available without submitting its option groups", async () => {
+    currentCatalog.items[0].available = false;
+    await renderCatalog("owner");
+    const chain = installAvailabilityQuery();
+
+    fireEvent.click(screen.getByRole("button", { name: "Unavailable" }));
+
+    await waitFor(() => expect(showSuccessMock).toHaveBeenCalledWith("Product is now available!"));
+    expect(screen.getByRole("button", { name: "Available" })).toBeTruthy();
+    expect(chain.update).toHaveBeenCalledWith({ is_available: true });
+    expect(chain.eq).toHaveBeenCalledWith("item_id", itemId);
+    expect(rpcCalls).toEqual([]);
+  });
+
+  it("retains the catalog and reports failed availability updates", async () => {
+    currentCatalog.items[0].available = false;
+    await renderCatalog("owner");
+    installAvailabilityQuery(null, { message: "RLS denied" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Unavailable" }));
+
+    await waitFor(() => expect(showErrorMock).toHaveBeenCalled());
+    expect(showErrorMock.mock.calls.at(-1)[0]).toBe("Catalog availability update failed");
+    expect(showErrorMock.mock.calls.at(-1)[1]).toContain("RLS denied");
+    expect(rpcCalls).toEqual([]);
+  });
+
   it("renders Owner promotion controls and loads existing promo prices", async () => {
     await renderCatalog("owner");
     await openEditor();

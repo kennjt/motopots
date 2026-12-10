@@ -10,6 +10,7 @@ import {
   saveCatalogCategory,
   saveCatalogProduct,
   toCatalogEditorVariants,
+  updateCatalogProductAvailability,
 } from "../../data/catalogAdminService";
 import { PROMOTIONS_ENABLED } from "../../data/catalogService";
 import { ImageWithSkeleton } from "../common/Skeleton";
@@ -305,11 +306,14 @@ export default function AdminMenuCatalog({
   };
 
   const toggleAvailability = (product) => {
-    if (!canManage) return;
-    void saveCatalogProduct({ ...product, available: product.available === false })
+    if (!canManage || catalogMutationInFlight) return;
+    const nextAvailable = product.available === false;
+    setCatalogMutationInFlight(true);
+    void updateCatalogProductAvailability(product, nextAvailable)
       .then(refreshCatalog)
-      .then(() => showSuccess(product.available === false ? "Product is now available!" : "Product is now unavailable"))
-      .catch((error) => showError("Catalog update failed", error.message));
+      .then(() => showSuccess(nextAvailable ? "Product is now available!" : "Product is now unavailable"))
+      .catch((error) => showError("Catalog availability update failed", error.message || "The product availability was not changed."))
+      .finally(() => setCatalogMutationInFlight(false));
   };
 
   const addCategory = async () => {

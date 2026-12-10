@@ -21,6 +21,7 @@ vi.mock("./catalogService", () => ({
 
 const {
   buildPromotionPayload,
+  buildOptionGroups,
   canManagePromotions,
   createCatalogCategory,
   deleteCatalogProduct,
@@ -28,12 +29,13 @@ const {
   isDuplicateCategoryError,
   saveCatalogProduct,
   toCatalogEditorVariants,
+  updateCatalogProductAvailability,
   validatePromotionalPrice,
 } = await import("./catalogAdminService");
 
 function queryChain(result = { data: null, error: null, count: 0 }) {
   const chain = {};
-  ["update", "select", "eq", "in", "insert", "delete"].forEach((method) => {
+  ["update", "select", "eq", "in", "insert", "delete", "single"].forEach((method) => {
     chain[method] = vi.fn(() => chain);
   });
   chain.then = (resolve) => Promise.resolve(result).then(resolve);
@@ -54,6 +56,30 @@ const existingProduct = {
   flavors: [],
 };
 
+const regularFriesGroups = [
+  {
+    id: "40000000-0000-4000-8000-000000000003",
+    name: "Choose Flavor",
+    selectionType: "SINGLE",
+    options: [
+      { id: "50000000-0000-4000-8000-000000000006", label: "Barbeque", price: 0 },
+      { id: "50000000-0000-4000-8000-000000000007", label: "Cheese", price: 0 },
+    ],
+  },
+  {
+    id: "70000000-0000-4000-8000-000000000001",
+    name: "Add-ons",
+    selectionType: "MULTIPLE",
+    options: [{ id: "80000000-0000-4000-8000-000000000001", label: "Barbeque", price: 0 }],
+  },
+  {
+    id: "70000000-0000-4000-8000-000000000002",
+    name: "Add-ons",
+    selectionType: "MULTIPLE",
+    options: [{ id: "80000000-0000-4000-8000-000000000002", label: "Cheese", price: 0 }],
+  },
+];
+
 beforeEach(() => {
   vi.clearAllMocks();
   supabaseMock.rpc.mockResolvedValue({ data: existingProduct.itemId, error: null });
@@ -64,6 +90,118 @@ beforeEach(() => {
 });
 
 describe("catalog administration persistence", () => {
+  it("updates only menu-item availability by UUID", async () => {
+    const chain = queryChain({
+      data: { item_id: existingProduct.itemId, is_available: true },
+      error: null,
+    });
+    supabaseMock.from.mockReturnValue(chain);
+
+    await expect(updateCatalogProductAvailability(existingProduct, true)).resolves.toEqual({
+      item_id: existingProduct.itemId,
+      is_available: true,
+    });
+    expect(supabaseMock.from).toHaveBeenCalledWith("menu_item");
+    expect(chain.update).toHaveBeenCalledWith({ is_available: true });
+    expect(chain.eq).toHaveBeenCalledWith("item_id", existingProduct.itemId);
+    expect(chain.select).toHaveBeenCalledWith("item_id, is_available");
+  });
+
+  it("preserves existing option groups instead of serializing flattened add-ons into each group", () => {
+    const groups = buildOptionGroups({
+      optionGroups: [
+        { id: "40000000-0000-4000-8000-000000000001", name: "Add-ons", selectionType: "MULTIPLE", options: [{ id: "50000000-0000-4000-8000-000000000001", label: "Egg", price: 15 }] },
+        { id: "40000000-0000-4000-8000-000000000002", name: "Add-ons", selectionType: "MULTIPLE", options: [{ id: "50000000-0000-4000-8000-000000000002", label: "Cheese", price: 10 }] },
+      ],
+      addOns: [
+        { id: "50000000-0000-4000-8000-000000000001", label: "Egg", price: 15 },
+        { id: "50000000-0000-4000-8000-000000000002", label: "Cheese", price: 10 },
+      ],
+    });
+
+    expect(groups).toHaveLength(2);
+    expect(groups.map((group) => group.options.map((option) => option.id))).toEqual([
+      ["50000000-0000-4000-8000-000000000001"],
+      ["50000000-0000-4000-8000-000000000002"],
+    ]);
+  });
+
+  it("allows Regular Fries' unchanged duplicate groups and preserves every database ID", async () => {
+    await saveCatalogProduct({
+      ...existingProduct,
+      itemId: "20000000-0000-4000-8000-000000000007",
+      name: "Regular Fries",
+      variants: [{ id: "30000000-0000-4000-8000-000000000018", label: "Regular", price: 55 }],
+      originalVariants: [{ id: "30000000-0000-4000-8000-000000000018", label: "Regular", price: 55 }],
+      optionGroups: regularFriesGroups,
+      originalOptionGroups: regularFriesGroups,
+      addOns: regularFriesGroups.slice(1).flatMap((group) => group.options.map((option) => ({ ...option, price: 0 }))),
+      flavors: [],
+    });
+
+    const payloadGroups = supabaseMock.rpc.mock.calls[0][1].p_option_groups;
+    expect(payloadGroups.map((group) => group.id)).toEqual(regularFriesGroups.map((group) => group.id));
+    expect(payloadGroups.flatMap((group) => group.options.map((option) => option.id))).toEqual(
+      regularFriesGroups.flatMap((group) => group.options.map((option) => option.id)),
+    );
+  });
+
+  it("rejects a newly added group that conflicts with an existing name", async () => {
+    const originalGroups = [regularFriesGroups[1]];
+    await expect(saveCatalogProduct({
+      ...existingProduct,
+      optionGroups: [...originalGroups, { id: null, name: " Add-ons ", selectionType: "MULTIPLE", options: [] }],
+      originalOptionGroups: originalGroups,
+    })).rejects.toThrow("Option group names contains duplicates");
+  });
+
+  it("rejects renaming an existing group to another existing group's name", async () => {
+    const originalGroups = [
+      { ...regularFriesGroups[1], name: "Add-ons" },
+      { ...regularFriesGroups[2], name: "Sauces" },
+    ];
+    await expect(saveCatalogProduct({
+      ...existingProduct,
+      optionGroups: [
+        { ...originalGroups[0], name: "Sauces" },
+        originalGroups[1],
+      ],
+      originalOptionGroups: originalGroups,
+    })).rejects.toThrow("Option group names contains duplicates");
+  });
+
+  it("rejects duplicate group names for a new product", async () => {
+    await expect(saveCatalogProduct({
+      ...existingProduct,
+      itemId: null,
+      variants: [{ id: null, label: "Regular", price: 55 }],
+      originalVariants: [],
+      originalOptionGroups: [],
+      optionGroups: [
+        { id: null, name: "Add-ons", selectionType: "MULTIPLE", options: [] },
+        { id: null, name: " add-ONS ", selectionType: "MULTIPLE", options: [] },
+      ],
+    })).rejects.toThrow("Option group names contains duplicates");
+  });
+
+  it("rejects duplicate option-group names after whitespace/case normalization", async () => {
+    const originalGroups = [
+      { id: "40000000-0000-4000-8000-000000000001", name: "Add-ons", selectionType: "MULTIPLE", options: [] },
+    ];
+    const duplicateGroups = [
+      originalGroups[0],
+      { id: null, name: " add-ONS ", selectionType: "MULTIPLE", options: [] },
+    ];
+    await expect(saveCatalogProduct({
+      ...existingProduct,
+      optionGroups: duplicateGroups,
+      originalOptionGroups: originalGroups,
+      addOns: [],
+      flavors: [],
+    })).rejects.toThrow("Option group names contains duplicates.");
+    expect(supabaseMock.rpc).not.toHaveBeenCalled();
+  });
+
   it("deletes by the authoritative menu item UUID and requires database confirmation", async () => {
     await expect(deleteCatalogProduct(existingProduct)).resolves.toBe(existingProduct.itemId);
     expect(supabaseMock.rpc).toHaveBeenCalledWith("delete_menu_catalog_item", {

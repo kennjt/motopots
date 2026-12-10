@@ -1,0 +1,42 @@
+[33m0a2ed5b[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m menu database fix
+[33mb934631[m Revert "minimal fixes"
+[33m6a97419[m minimal fixes
+[33m536c12c[m Agent host session 9180eaca-5088-46a1-92f8-12ac7ff6d6a3 - baseline checkpoint
+[33m3d866fb[m Agent host session 221cf321-aa42-4ed4-b0ba-660dbc4c3a6f - baseline checkpoint
+[33mbf088a9[m minimal fixes
+[33me6641e2[m Agent host session 1de70c1e-e375-4fbf-9957-c9eadd25f090 - baseline checkpoint
+[33m1a0eb61[m Agent host session 9e598df2-0f10-45a0-8782-d37ca40e5e6d - baseline checkpoint
+[33m855be47[m sales report implementation
+[33mc5d6de5[m Agent host session 62911d0e-9db1-45e3-8b1f-2cac390185bd - baseline checkpoint
+[33m11e0f31[m Agent host session 4c300ec7-6aab-4b65-b722-f2e3d353fe7f - baseline checkpoint
+[33maaa3c43[m Agent host session e1d210e4-584d-41e8-a4b9-7d558d7cbd27 - turn 4
+[33mc4cae71[m Agent host session e1d210e4-584d-41e8-a4b9-7d558d7cbd27 - turn 3
+[33mfec0ec5[m Agent host session e1d210e4-584d-41e8-a4b9-7d558d7cbd27 - turn 2
+[33m6e6415e[m Agent host session e1d210e4-584d-41e8-a4b9-7d558d7cbd27 - baseline checkpoint
+[33m2249377[m Agent host session 3ae1c04d-fa29-4966-be6c-a3857a160945 - turn 1
+[33m0963dcc[m Agent host session c6f7880f-b73e-4775-a254-d918ab22ae85 - turn 8
+[33mc3d088c[m Agent host session 3ae1c04d-fa29-4966-be6c-a3857a160945 - baseline checkpoint
+[33m027dbeb[m Agent host session c6f7880f-b73e-4775-a254-d918ab22ae85 - baseline checkpoint
+[33mfb90fb7[m address implementation fix
+[33m379a13c[m Agent host session f6d5eb2e-7c27-42c2-bdcf-1459e65f1426 - turn 6
+[33m5e4644c[m Agent host session f6d5eb2e-7c27-42c2-bdcf-1459e65f1426 - baseline checkpoint
+[33mfbc7e90[m inventory implementation fix
+[33me8086b2[m Agent host session a933f81b-35b6-472e-978b-ebebe3d65aed - turn 10
+[33md1ffefc[m Agent host session a933f81b-35b6-472e-978b-ebebe3d65aed - turn 6
+[33m9e93651[m Agent host session a933f81b-35b6-472e-978b-ebebe3d65aed - turn 4
+[33m4beeab4[m Agent host session a933f81b-35b6-472e-978b-ebebe3d65aed - turn 2
+[33m11ac187[m Agent host session a933f81b-35b6-472e-978b-ebebe3d65aed - baseline checkpoint
+[33mc2d34cf[m inventory implementation
+[33m9333a1d[m promo implementation
+[33m215a6a0[m menu implementation fix
+[33mcddda55[m menu implementation fix
+[33m31995a1[m menu db implementation
+[33m5521a15[m address db implementation
+[33m8dc7be6[m delivery-fee workflow
+[33mfb955c1[m admin ui fix
+[33mcb34ae8[m store availability fix
+[33mf7dab07[m still order management
+[33m86c48fb[m order management
+[33meb88228[m Order Management
+[33ma87b202[m customer_address fix
+[33m4900031[m feat: implement customer backend
