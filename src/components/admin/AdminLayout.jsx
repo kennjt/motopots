@@ -14,7 +14,6 @@ import {
   ReceiptText,
   Settings,
   ShoppingBag,
-  Users,
 } from "lucide-react";
 import { showSuccess } from "../../utils/swal";
 import LogoutConfirmationModal from "../common/LogoutConfirmationModal";
@@ -39,12 +38,6 @@ const navigation = [
     label: "Inventory",
     path: "/staff/inventory",
     icon: Package,
-    roles: ["owner", "staff"],
-  },
-  {
-    label: "Customer",
-    path: "/staff/customers",
-    icon: Users,
     roles: ["owner", "staff"],
   },
   {

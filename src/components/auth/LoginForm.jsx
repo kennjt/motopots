@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import { useState } from "react";
-import { showError, showSuccess } from "../../utils/swal";
+import { CircleAlert } from "lucide-react";
+import { showSuccess } from "../../utils/swal";
 import { supabase } from "../../utils/supabase";
 import { customerSupabase } from "../../utils/customerSupabase";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "../../utils/supabaseConfig";
@@ -14,6 +15,7 @@ function LoginForm({
 }) {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [loginError, setLoginError] = useState("");
   const [formData, setFormData] = useState({
     email: "",
     password: "",
@@ -24,15 +26,22 @@ function LoginForm({
   const isCustomer = role === "customer";
 
   const handleChange = (e) => {
+    setLoginError("");
     setFormData({
       ...formData,
       [e.target.name]: e.target.value,
     });
   };
 
+  const handleRoleChange = (nextRole) => {
+    setLoginError("");
+    onRoleChange(nextRole);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (isLoading) return;
+    setLoginError("");
     if (role === "customer") {
       setIsLoading(true);
       try {
@@ -44,8 +53,7 @@ function LoginForm({
         if (error || !data.session)
           throw error || new Error("Invalid login credentials.");
       } catch {
-        showError(
-          "Unable to log in",
+        setLoginError(
           "Invalid email or password, or your email has not been confirmed yet.",
         );
         setIsLoading(false);
@@ -103,8 +111,7 @@ function LoginForm({
         showSuccess("Login successful", "Welcome back.");
         navigate("/staff");
       } catch (error) {
-        showError(
-          "Unable to log in",
+        setLoginError(
           error instanceof TypeError
             ? "Unable to reach the authentication service. Please try again."
             : error.message || "Invalid username or password.",
@@ -159,7 +166,7 @@ function LoginForm({
         <button
           type="button"
           aria-pressed={isCustomer}
-          onClick={() => onRoleChange("customer")}
+          onClick={() => handleRoleChange("customer")}
           className={`min-h-10 rounded-lg px-2 text-sm font-bold transition ${
             isCustomer
               ? "bg-[#E63946] text-white"
@@ -171,7 +178,7 @@ function LoginForm({
         <button
           type="button"
           aria-pressed={!isCustomer}
-          onClick={() => onRoleChange("staff")}
+          onClick={() => handleRoleChange("staff")}
           className={`min-h-10 rounded-lg px-2 text-sm font-bold transition ${
             !isCustomer
               ? "bg-[#E63946] text-white"
@@ -191,6 +198,21 @@ function LoginForm({
           ? "Log in to continue to your account."
           : "Log in to continue to your account."}
       </p>
+
+      {loginError && (
+  <div
+    role="alert"
+    aria-live="polite"
+    className="flex items-center gap-2 rounded-xl border border-rose-400/25 bg-[#3A1D24] px-3 py-2.5 text-xs leading-relaxed text-rose-100"
+  >
+    <CircleAlert
+      aria-hidden="true"
+      className="h-4 w-4 shrink-0 text-[#FF727D]"
+      strokeWidth={2}
+    />
+    <span>{loginError}</span>
+  </div>
+)}
 
       <div>
         <label className="mb-1.5 block text-sm font-bold text-[#F5F5F5]">
