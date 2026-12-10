@@ -1,131 +1,214 @@
-/* SweetAlert notifications use compact, reference-style banners while keeping the app's dark palette. */
-.motopots-swal-popup {
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 0.75rem;
+
+/* =========================================
+   STANDARD SWEETALERT MODAL - NEW DESIGN
+========================================= */
+
+.motopots-swal-popup:not(.swal2-toast) {
+  width: min(25rem, calc(100vw - 2rem));
+  padding: 1.25rem 1.25rem 1.5rem;
+  background: rgba(20, 19, 24, 0.96) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 1rem;
   box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.45);
-  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 
-.motopots-swal-popup.swal2-toast {
-  display: grid;
-  grid-template-columns: min-content minmax(0, 1fr) min-content;
-  align-items: center;
-  column-gap: 0.7rem;
-  width: min(calc(100vw - 1.5rem), 24rem);
-  max-width: calc(100vw - 1.5rem);
-  min-height: 3.25rem;
-  padding: 0.65rem 0.8rem;
-  border-radius: 0.9rem;
-  background: rgba(21, 21, 28, 0.96) !important;
-  box-shadow: 0 0.4rem 1.125rem rgba(0, 0, 0, 0.28);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  text-align: left;
+/* Icon badge */
+.motopots-swal-popup:not(.swal2-toast) .swal2-icon {
+  width: 3rem;
+  height: 3rem;
+  margin: 0 auto 0.875rem;
+  border: none;
+  border-radius: 50%;
+  background: rgba(230, 57, 70, 0.12);
+  font-size: 1.4rem;
 }
 
-.motopots-swal-toast-container {
-  --swal2-container-padding: 1rem;
+/* Warning icon */
+.motopots-swal-popup:not(.swal2-toast) .swal2-icon.swal2-warning {
+  color: #ff4655;
 }
 
-@media (max-width: 640px) {
-  .motopots-swal-toast-container {
-    --swal2-container-padding:
-      calc(4.25rem + env(safe-area-inset-top))
-      max(0.75rem, env(safe-area-inset-right))
-      0.75rem
-      max(0.75rem, env(safe-area-inset-left));
-  }
+/* Error icon */
+.motopots-swal-popup:not(.swal2-toast) .swal2-icon.swal2-error {
+  border-color: rgba(255, 70, 85, 0.4);
+  color: #ff4655;
 }
 
-.motopots-swal-popup.swal2-toast.swal2-icon-success { border-left: 3px solid #45b878; }
-.motopots-swal-popup.swal2-toast.swal2-icon-warning { border-left: 3px solid #d5a348; }
-.motopots-swal-popup.swal2-toast.swal2-icon-error { border-left: 3px solid #e63946; }
-.motopots-swal-popup.swal2-toast.swal2-icon-info { border-left: 3px solid #8b929d; }
-
-.motopots-swal-popup.swal2-toast .swal2-icon {
-  grid-column: 1;
-  grid-row: 1 / 99;
-  place-self: center;
-  width: 1.125rem;
-  height: 1.125rem;
-  margin: 0;
-  border-width: 1px;
-  font-size: 0.75rem;
+/* Success icon */
+.motopots-swal-popup:not(.swal2-toast) .swal2-icon.swal2-success {
+  border-color: #45b878;
+  color: #45b878;
 }
 
-.motopots-swal-popup.swal2-toast .motopots-swal-title {
-  min-width: 0;
-  overflow-wrap: anywhere;
+
+/* Title - matches text-xl sm:text-2xl */
+.motopots-swal-popup:not(.swal2-toast) .motopots-swal-title {
   margin: 0;
   padding: 0;
-  font-size: 0.82rem;
-  font-weight: 800;
-  line-height: 1.2;
-  text-align: left;
+  color: #f5f5f5;
+  font-family: 'Poppins', sans-serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+  text-align: center;
 }
 
-.motopots-swal-popup.swal2-toast .motopots-swal-content {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  margin: 0.15rem 0 0;
+/* Description - matches text-sm leading-6 */
+.motopots-swal-popup:not(.swal2-toast) .motopots-swal-content {
+  margin: 0.5rem 0 0;
   padding: 0;
-  color: rgba(245, 245, 245, 0.72);
-  font-size: 0.72rem;
-  line-height: 1.25;
-  text-align: left;
-}
-
-.motopots-swal-popup.swal2-toast .swal2-close {
-  position: static;
-  grid-column: 3;
-  grid-row: 1 / 99;
-  place-self: center end;
-  width: 1.375rem;
-  height: 1.375rem;
-  margin: 0 0 0 0.5rem;
-  padding: 0;
-  color: rgba(245, 245, 245, 0.65);
-  font-size: 0.95rem;
+  color: #a1a1aa;
+  font-family: 'Poppins', sans-serif;
+  font-size: 0.875rem;
   font-weight: 400;
-  line-height: 1.375rem;
-  transform: none;
+  line-height: 1.5rem;
+  text-align: center;
 }
 
-.motopots-swal-popup.swal2-toast.swal2-show {
-  animation: motopots-toast-in 180ms ease-out both;
+/* Buttons - matches text-sm font-bold */
+.motopots-swal-popup:not(.swal2-toast)
+.motopots-swal-confirm,
+.motopots-swal-popup:not(.swal2-toast)
+.motopots-swal-cancel {
+  font-family: 'Poppins', sans-serif;
+  font-size: 0.875rem;
+  font-weight: 700;
 }
 
-.motopots-swal-popup.swal2-toast.swal2-hide {
-  animation: motopots-toast-out 150ms ease-in both;
-}
-
-@keyframes motopots-toast-in {
-  from { opacity: 0; transform: translateY(-0.4rem); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes motopots-toast-out {
-  from { opacity: 1; transform: translateY(0); }
-  to { opacity: 0; transform: translateY(-0.25rem); }
-}
-
-.motopots-swal-title { font-family: 'Poppins', system-ui, -apple-system, 'Segoe UI', sans-serif; font-weight: 800; }
-.motopots-swal-content { color: #a1a1aa; }
-.motopots-swal-confirm, .motopots-swal-cancel {
-  border: 0;
-  border-radius: 0.75rem;
-  cursor: pointer;
-  font-family: 'Poppins', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  font-weight: 800;
-  padding: 0.7rem 1rem;
-}
-.motopots-swal-confirm { background: #e63946; color: #fff; }
-.motopots-swal-confirm:hover { background: #c92d3a; }
-.motopots-swal-cancel { background: #15151c; border: 1px solid rgba(255,255,255,.1); color: #f5f5f5; }
-
-@media (prefers-reduced-motion: reduce) {
-  .motopots-swal-popup.swal2-toast.swal2-show,
-  .motopots-swal-popup.swal2-toast.swal2-hide {
-    animation-duration: 1ms;
+/* Desktop title - matches sm:text-2xl */
+@media (min-width: 640px) {
+  .motopots-swal-popup:not(.swal2-toast) .motopots-swal-title {
+    font-size: 1.5rem;
   }
+}
+
+
+/* Close button */
+.motopots-swal-popup:not(.swal2-toast) .swal2-close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  color: #a1a1aa;
+  font-size: 1.25rem;
+  font-weight: 400;
+}
+
+.motopots-swal-popup:not(.swal2-toast) .swal2-close:hover {
+  color: #f5f5f5;
+}
+
+/* Action buttons container */
+.motopots-swal-popup:not(.swal2-toast) .swal2-actions {
+  display: flex;
+  gap: 0.75rem;
+  width: 100%;
+  margin: 1.5rem 0 0;
+}
+
+/* Shared button dimensions */
+.motopots-swal-popup:not(.swal2-toast)
+  .motopots-swal-confirm,
+.motopots-swal-popup:not(.swal2-toast)
+  .motopots-swal-cancel {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.7rem 1rem;
+  border-radius: 0.75rem;
+  font-family: 'Poppins', sans-serif;
+  font-size: 0.875rem;
+  font-weight: 700;
+  transition: background 160ms ease, transform 160ms ease;
+}
+
+/* Confirm button */
+.motopots-swal-popup:not(.swal2-toast)
+  .motopots-swal-confirm {
+  background: #ff4655;
+  color: #fff;
+}
+
+.motopots-swal-popup:not(.swal2-toast)
+  .motopots-swal-confirm:hover {
+  background: #e63946;
+}
+
+/* Cancel button */
+.motopots-swal-popup:not(.swal2-toast)
+  .motopots-swal-cancel {
+  background: #1c1d23;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #d4d4d8;
+}
+
+.motopots-swal-popup:not(.swal2-toast)
+  .motopots-swal-cancel:hover {
+  background: #292a32;
+}
+
+/* Mobile adjustments */
+@media (max-width: 640px) {
+  .motopots-swal-popup:not(.swal2-toast) {
+    width: calc(100vw - 2rem);
+    padding: 1.25rem 1rem 1.5rem;
+    border-radius: 1rem;
+  }
+
+  .motopots-swal-popup:not(.swal2-toast)
+    .motopots-swal-title {
+    font-size: 1.25rem;
+  }
+
+  .motopots-swal-popup:not(.swal2-toast)
+    .motopots-swal-content {
+    font-size: 0.875rem;
+  }
+
+  .motopots-swal-popup:not(.swal2-toast)
+    .swal2-actions {
+    gap: 0.5rem;
+  }
+
+  .motopots-swal-popup:not(.swal2-toast)
+    .motopots-swal-confirm,
+  .motopots-swal-popup:not(.swal2-toast)
+    .motopots-swal-cancel {
+    min-height: 2.75rem;
+    padding: 0.65rem 0.5rem;
+    font-size: 0.875rem;
+  }
+}
+
+
+/* Fix warning icon proportions */
+.motopots-swal-popup:not(.swal2-toast) .swal2-icon.swal2-warning {
+  width: 3.5rem !important;
+  height: 3.5rem !important;
+  min-width: 3.5rem;
+  min-height: 3.5rem;
+  margin: 0 auto 1rem !important;
+  border: none !important;
+  border-radius: 50%;
+  background: rgba(230, 57, 70, 0.12) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+/* Actual exclamation mark size */
+.motopots-swal-popup:not(.swal2-toast)
+.swal2-icon.swal2-warning .swal2-icon-content {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  font-size: 2rem !important;
+  line-height: 1 !important;
+  font-weight: 500 !important;
+  color: #ff4655 !important;
 }
