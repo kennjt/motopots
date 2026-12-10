@@ -809,8 +809,8 @@ export default function AdminOverview() {
                 </p>
               </div>
             ) : (
-              <div>
-                <table className="w-full table-fixed border-collapse text-left">
+              <div className="max-w-full overflow-x-auto">
+                <table className="min-w-[720px] w-full table-fixed border-collapse text-left">
                   <thead>
                     <tr className="bg-[#1B1B22] text-[10px] font-extrabold uppercase tracking-wide text-[#85858F]">
                       <th className="px-4 py-2">Order ID</th>
