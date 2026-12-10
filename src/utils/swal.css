@@ -7,10 +7,14 @@
 }
 
 .motopots-swal-popup.swal2-toast {
+  display: grid;
+  grid-template-columns: min-content minmax(0, 1fr) min-content;
+  align-items: center;
+  column-gap: 0.7rem;
   width: min(calc(100vw - 1.5rem), 24rem);
   max-width: calc(100vw - 1.5rem);
   min-height: 3.25rem;
-  padding: 0.65rem 2.125rem 0.65rem 0.8rem;
+  padding: 0.65rem 0.8rem;
   border-radius: 0.9rem;
   background: rgba(21, 21, 28, 0.96) !important;
   box-shadow: 0 0.4rem 1.125rem rgba(0, 0, 0, 0.28);
@@ -39,9 +43,12 @@
 .motopots-swal-popup.swal2-toast.swal2-icon-info { border-left: 3px solid #8b929d; }
 
 .motopots-swal-popup.swal2-toast .swal2-icon {
+  grid-column: 1;
+  grid-row: 1 / 99;
+  place-self: center;
   width: 1.125rem;
   height: 1.125rem;
-  margin: 0 0.7rem 0 0;
+  margin: 0;
   border-width: 1px;
   font-size: 0.75rem;
 }
@@ -69,18 +76,19 @@
 }
 
 .motopots-swal-popup.swal2-toast .swal2-close {
-  position: absolute;
-  top: 50%;
-  right: 0.5rem;
+  position: static;
+  grid-column: 3;
+  grid-row: 1 / 99;
+  place-self: center end;
   width: 1.375rem;
   height: 1.375rem;
-  margin: 0;
+  margin: 0 0 0 0.5rem;
   padding: 0;
   color: rgba(245, 245, 245, 0.65);
   font-size: 0.95rem;
   font-weight: 400;
   line-height: 1.375rem;
-  transform: translateY(-50%);
+  transform: none;
 }
 
 .motopots-swal-popup.swal2-toast.swal2-show {
