@@ -23,6 +23,7 @@ const {
   buildPromotionPayload,
   canManagePromotions,
   createCatalogCategory,
+  deleteCatalogProduct,
   getPromotionEditorState,
   isDuplicateCategoryError,
   saveCatalogProduct,
@@ -63,6 +64,18 @@ beforeEach(() => {
 });
 
 describe("catalog administration persistence", () => {
+  it("deletes by the authoritative menu item UUID and requires database confirmation", async () => {
+    await expect(deleteCatalogProduct(existingProduct)).resolves.toBe(existingProduct.itemId);
+    expect(supabaseMock.rpc).toHaveBeenCalledWith("delete_menu_catalog_item", {
+      p_item_id: existingProduct.itemId,
+    });
+
+    supabaseMock.rpc.mockResolvedValueOnce({ data: null, error: null });
+    await expect(deleteCatalogProduct(existingProduct)).rejects.toThrow(
+      "did not confirm deletion",
+    );
+  });
+
   it("loads existing promotional prices into the editor and clears disabled prices", () => {
     expect(toCatalogEditorVariants([
       { id: "variant-1", label: "Regular", regularPrice: 100, promoPrice: 80 },

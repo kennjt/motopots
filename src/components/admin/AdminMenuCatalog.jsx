@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { formatMoney } from "../../data/menuData";
 import { useEmployeeAuth } from "../../auth/employeeAuthContext";
 import {
-  archiveCatalogProduct,
+  deleteCatalogProduct,
   createCatalogCategory,
   deleteCatalogCategory,
   getPromotionEditorState,
@@ -51,6 +51,7 @@ export default function AdminMenuCatalog({
   const [imageSelection, setImageSelection] = useState(null);
   const [imageError, setImageError] = useState("");
   const [imageDragActive, setImageDragActive] = useState(false);
+  const [catalogMutationInFlight, setCatalogMutationInFlight] = useState(false);
 
   const refreshCatalog = async () => {
     setCatalogLoading(true);
@@ -199,7 +200,7 @@ export default function AdminMenuCatalog({
 
   const saveProduct = async (event) => {
     event.preventDefault();
-    if (!canManage) return;
+    if (!canManage || catalogMutationInFlight) return;
     if (!draft.name.trim() || !draft.category || !draft.description.trim()) {
       showError(
         "Required fields missing",
@@ -266,6 +267,7 @@ export default function AdminMenuCatalog({
       addOns: addOns.length ? addOns : undefined,
     };
     try {
+      setCatalogMutationInFlight(true);
       await saveCatalogProduct(product, {
         imageFile: imageSelection?.file || null,
         promotionsEnabled,
@@ -275,25 +277,30 @@ export default function AdminMenuCatalog({
       showSuccess(editingId ? "Product updated successfully!" : "Product added successfully!");
     } catch (error) {
       showError("Catalog update failed", error.message || "The product was not saved.");
+    } finally {
+      setCatalogMutationInFlight(false);
     }
   };
 
   const deleteProduct = async (product) => {
-    if (!canManage) return;
+    if (!canManage || catalogMutationInFlight) return;
     const result = await showConfirm({
-      title: "Archive product?",
-      text: `${product.name} will be hidden from the public menu. Existing order history is preserved.`,
-      confirmText: "Archive",
+      title: "Delete product?",
+      text: `${product.name} and its catalog variants/options will be permanently deleted. This cannot be undone.`,
+      confirmText: "Delete",
       cancelText: "Cancel",
       icon: "warning",
     });
     if (!result.isConfirmed) return;
     try {
-      await archiveCatalogProduct(product);
+      setCatalogMutationInFlight(true);
+      await deleteCatalogProduct(product);
       await refreshCatalog();
-      showSuccess("Product archived successfully");
+      showSuccess("Product deleted successfully");
     } catch (error) {
-      showError("Catalog update failed", error.message || "The product was not archived.");
+      showError("Catalog deletion failed", error.message || "The product was not deleted.");
+    } finally {
+      setCatalogMutationInFlight(false);
     }
   };
 
@@ -1050,6 +1057,7 @@ export default function AdminMenuCatalog({
               </button>
               <button
                 type="submit"
+                disabled={catalogMutationInFlight}
                 className="rounded-lg bg-[#E63946] px-5 py-2.5 text-sm font-extrabold text-white"
               >
                 {editingId ? "Save Changes" : "Add Product"}

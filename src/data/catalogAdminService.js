@@ -265,9 +265,16 @@ export async function saveCatalogProduct(product, { imageFile = null, promotions
   return { itemId: data, previousPhoto: product.photo || null, photo };
 }
 
-export async function archiveCatalogProduct(product) {
-  const { error } = await supabase.from("menu_item").update({ is_available: false }).eq("item_id", product.itemId || product.id);
-  throwQueryError("Unable to archive menu item", error);
+export async function deleteCatalogProduct(product) {
+  const itemId = requireUuid(product?.itemId || product?.id, "Menu item ID");
+  const { data, error } = await supabase.rpc("delete_menu_catalog_item", {
+    p_item_id: itemId,
+  });
+  throwQueryError("Unable to delete menu item", error);
+  if (data !== itemId) {
+    throw new Error("The database did not confirm deletion of the selected menu item.");
+  }
+  return data;
 }
 
 export async function saveCatalogCategory(categoryId, name) {
