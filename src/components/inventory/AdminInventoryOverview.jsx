@@ -23,6 +23,7 @@ import {
   readInventoryState,
   saveInventoryState,
 } from "../../data/inventoryStorage";
+import { MEASUREMENT_UNITS } from "../../data/measurementUnits";
 import { showConfirm, showSuccess } from "../../utils/swal";
 import { Skeleton } from "../common/Skeleton";
 
@@ -33,6 +34,7 @@ const emptyDraft = {
   unit: "pcs",
   threshold: "",
   active: true,
+  conversionRules: [],
 };
 
 const inputClass = "mt-1 block w-full rounded-lg border border-white/10 bg-[#22222B] px-3 py-2.5 text-sm text-[#F5F5F5] outline-none focus:border-[#E63946]/60";
@@ -225,6 +227,7 @@ export default function AdminInventoryOverview({ view = "overview" }) {
       unit: item.unit || "pcs",
       threshold: String(item.threshold),
       active: item.active,
+      conversionRules: item.conversionRules || [],
     });
     setActionError("");
     setEditorOpen(true);
@@ -236,6 +239,11 @@ export default function AdminInventoryOverview({ view = "overview" }) {
     const unit = draft.unit.trim();
     const stock = Number(draft.stock);
     const threshold = Number(draft.threshold);
+    const conversionRules = (draft.conversionRules || []).map((rule) => ({
+      unitCode: String(rule.unitCode || "").trim(),
+      baseUnit: String(rule.baseUnit || "").trim(),
+      toBaseFactor: Number(rule.toBaseFactor),
+    }));
     if (!name || !draft.category || !unit) {
       setActionError("Enter an ingredient name, category, and unit.");
       return;
@@ -249,6 +257,17 @@ export default function AdminInventoryOverview({ view = "overview" }) {
       setActionError("Enter valid stock and low-stock threshold values.");
       return;
     }
+    if (conversionRules.some((rule) => rule.unitCode !== unit && !MEASUREMENT_UNITS.some((unitOption) => unitOption.code === rule.unitCode)
+      || !["g", "ml", "pc"].includes(rule.baseUnit)
+      || !Number.isFinite(rule.toBaseFactor)
+      || rule.toBaseFactor <= 0)) {
+      setActionError("Each conversion needs a supported unit, base unit, and factor greater than zero.");
+      return;
+    }
+    if (new Set(conversionRules.map((rule) => rule.unitCode)).size !== conversionRules.length) {
+      setActionError("Each custom conversion unit may be configured only once.");
+      return;
+    }
 
     const previous = items.find((item) => item.id === editingItemId);
     const nextItem = {
@@ -259,6 +278,7 @@ export default function AdminInventoryOverview({ view = "overview" }) {
       unit,
       threshold,
       active: draft.active,
+      conversionRules,
     };
     const nextItems = previous
       ? items.map((item) => item.id === editingItemId ? nextItem : item)
@@ -583,11 +603,50 @@ export default function AdminInventoryOverview({ view = "overview" }) {
               <input type="number" min="0" step="any" value={draft.stock} onChange={(event) => setDraft((current) => ({ ...current, stock: event.target.value }))} className={inputClass} required />
             </label>
             <label className="text-xs font-bold text-[#A1A1AA]">Unit
-              <input value={draft.unit} onChange={(event) => setDraft((current) => ({ ...current, unit: event.target.value }))} placeholder="kg, L, pcs, packs..." className={inputClass} required />
+              <input value={draft.unit} onChange={(event) => setDraft((current) => ({ ...current, unit: event.target.value }))} placeholder="kg, L, pcs, packs..." className={`${inputClass}${editingItemId ? " cursor-not-allowed opacity-60" : ""}`} readOnly={Boolean(editingItemId)} required />
+              {editingItemId && <span className="mt-1 block text-[10px] font-normal text-[#85858F]">Existing stock units are locked; use a dedicated conversion workflow to change one safely.</span>}
             </label>
             <label className="text-xs font-bold text-[#A1A1AA]">Low-stock threshold
               <input type="number" min="0" step="any" value={draft.threshold} onChange={(event) => setDraft((current) => ({ ...current, threshold: event.target.value }))} className={inputClass} required />
             </label>
+            <div className="sm:col-span-2">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#A1A1AA]">Ingredient-specific conversions</span>
+                <button
+                  type="button"
+                  onClick={() => setDraft((current) => ({
+                    ...current,
+                    conversionRules: [...(current.conversionRules || []), { unitCode: "", baseUnit: "g", toBaseFactor: "" }],
+                  }))}
+                  className="text-xs font-bold text-[#FF727D] hover:text-white"
+                >
+                  Add conversion
+                </button>
+              </div>
+              {(draft.conversionRules || []).map((rule, index) => (
+                <div key={`${rule.unitCode}-${index}`} className="mb-2 grid grid-cols-[1fr_1fr_6rem_auto] items-end gap-2">
+                  <label className="text-[11px] font-bold text-[#A1A1AA]">Unit
+                    <select value={rule.unitCode} onChange={(event) => setDraft((current) => ({ ...current, conversionRules: current.conversionRules.map((item, itemIndex) => itemIndex === index ? { ...item, unitCode: event.target.value } : item) }))} className={inputClass}>
+                      <option value="">Select unit</option>
+                      {MEASUREMENT_UNITS.map((unit) => <option key={unit.code} value={unit.code}>{unit.label}</option>)}
+                      {draft.unit && !MEASUREMENT_UNITS.some((unit) => unit.code === draft.unit) && (
+                        <option value={draft.unit}>{draft.unit}</option>
+                      )}
+                    </select>
+                  </label>
+                  <label className="text-[11px] font-bold text-[#A1A1AA]">Base unit
+                    <select value={rule.baseUnit} onChange={(event) => setDraft((current) => ({ ...current, conversionRules: current.conversionRules.map((item, itemIndex) => itemIndex === index ? { ...item, baseUnit: event.target.value } : item) }))} className={inputClass}>
+                      {["g", "ml", "pc"].map((unit) => <option key={unit} value={unit}>{unit}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-[11px] font-bold text-[#A1A1AA]">Per unit
+                    <input type="number" min="0.000001" step="any" value={rule.toBaseFactor} onChange={(event) => setDraft((current) => ({ ...current, conversionRules: current.conversionRules.map((item, itemIndex) => itemIndex === index ? { ...item, toBaseFactor: event.target.value } : item) }))} className={inputClass} />
+                  </label>
+                  <button type="button" onClick={() => setDraft((current) => ({ ...current, conversionRules: current.conversionRules.filter((_, itemIndex) => itemIndex !== index) }))} className="mb-1 rounded-lg px-2 py-2 text-sm font-bold text-rose-300">Remove</button>
+                </div>
+              ))}
+              <p className="m-0 text-[10px] text-[#85858F]">Use this for density, package, or other conversions that are not universal.</p>
+            </div>
             <label className="flex items-center gap-2 text-xs font-bold text-[#A1A1AA]"><input type="checkbox" checked={draft.active} onChange={(event) => setDraft((current) => ({ ...current, active: event.target.checked }))} /> Active inventory item</label>
             {actionError && <p role="alert" className="m-0 text-xs font-semibold text-rose-300 sm:col-span-2">{actionError}</p>}
             <div className="mt-2 flex justify-end gap-2 sm:col-span-2">

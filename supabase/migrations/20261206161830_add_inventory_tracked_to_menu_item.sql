@@ -1,0 +1,2 @@
+﻿ALTER TABLE public.menu_item
+  ADD COLUMN IF NOT EXISTS inventory_tracked BOOLEAN NOT NULL DEFAULT TRUE;

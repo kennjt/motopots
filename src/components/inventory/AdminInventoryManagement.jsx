@@ -5,9 +5,11 @@ import {
   INVENTORY_STORAGE_KEY,
   readInventoryState,
   saveInventoryState,
+  updateRecipeIngredientLine,
 } from "../../data/inventoryStorage";
 import { readEmployees } from "../../data/adminSettingsStorage";
 import { deleteDatabaseExpense, listExpenseEmployees, saveDatabaseExpense } from "../../data/expenseService";
+import { convertQuantity, formatMeasurementQuantity, getRecipeMeasurementUnitOptions, isControlledMeasurementUnit, resolveRecipeMeasurementUnit } from "../../data/measurementUnits";
 import { showConfirm, showSuccess } from "../../utils/swal";
 import { Skeleton } from "../common/Skeleton";
 
@@ -107,7 +109,7 @@ function EditorModal({ title, onClose, children }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="inventoryEditorTitle"
-        className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-white/10 bg-[#15151C] p-5 shadow-2xl sm:p-6"
+        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/10 bg-[#15151C] p-5 shadow-2xl sm:p-6"
       >
         <div className="mb-5 flex items-center justify-between gap-4">
           <h3 id="inventoryEditorTitle" className="m-0 text-lg font-extrabold">
@@ -345,7 +347,7 @@ function RecipesPage({ state }) {
     menuItemId: "",
     yieldAmount: "1",
     instructions: "",
-    ingredients: [{ ingredientId: "", quantity: "" }],
+    ingredients: [{ ingredientId: "", quantity: "", unit: "" }],
   });
   const { data, save } = state;
   const productById = new Map(data.menuItems.map((item) => [item.id, item]));
@@ -359,7 +361,7 @@ function RecipesPage({ state }) {
       menuItemId: data.menuItems[0]?.id || "",
       yieldAmount: "1",
       instructions: "",
-      ingredients: [{ ingredientId: "", quantity: "" }],
+      ingredients: [{ ingredientId: "", quantity: "", unit: "" }],
     });
     setError("");
     setEditorOpen(true);
@@ -375,8 +377,10 @@ function RecipesPage({ state }) {
         ? recipe.ingredients.map((ingredient) => ({
             ingredientId: ingredient.ingredientId,
             quantity: String(getQuantityPerServing(recipe, ingredient)),
+            unit: resolveRecipeMeasurementUnit(ingredient.measurementUnit, ingredient.stockUnit || ingredient.unit),
+            measurementUnit: ingredient.measurementUnit,
           }))
-        : [{ ingredientId: "", quantity: "" }],
+        : [{ ingredientId: "", quantity: "", unit: "" }],
     });
     setError("");
     setEditorOpen(true);
@@ -400,6 +404,7 @@ function RecipesPage({ state }) {
     }
 
     const ingredients = [];
+    const ingredientIds = new Set();
     for (const line of draft.ingredients) {
       const ingredient = ingredientById.get(line.ingredientId);
       const quantity = Number(line.quantity);
@@ -407,11 +412,27 @@ function RecipesPage({ state }) {
         setError("Choose an ingredient and enter a quantity greater than zero for every line.");
         return;
       }
+      if (ingredientIds.has(ingredient.id)) {
+        setError("Each ingredient may appear only once in a recipe.");
+        return;
+      }
+      ingredientIds.add(ingredient.id);
+      const unit = line.unit || ingredient.unit;
+      const conversion = convertQuantity(quantity, unit, ingredient.unit, ingredient.conversionRules || []);
+      if (!conversion.supported) {
+        setError(`${ingredient.name}: ${conversion.reason}`);
+        return;
+      }
       ingredients.push({
         ingredientId: ingredient.id,
         ingredientName: ingredient.name,
         quantityPerServing: quantity,
-        unit: ingredient.unit,
+        unit,
+        measurementUnit: line.measurementUnit !== undefined
+          ? line.measurementUnit
+          : (isControlledMeasurementUnit(unit) ? unit : null),
+        stockUnit: ingredient.unit,
+        conversionRules: ingredient.conversionRules || [],
       });
     }
 
@@ -464,7 +485,15 @@ function RecipesPage({ state }) {
     setDraft((current) => ({
       ...current,
       ingredients: current.ingredients.map((line, lineIndex) =>
-        lineIndex === index ? { ...line, [key]: value } : line,
+        lineIndex === index
+          ? updateRecipeIngredientLine(
+              line,
+              key,
+              value,
+              key === "ingredientId" ? ingredientById.get(value) : undefined,
+              editingId === null,
+            )
+          : line,
       ),
     }));
   };
@@ -548,6 +577,12 @@ function RecipesPage({ state }) {
                     {" · "}
                     {getQuantityPerServing(recipe, ingredient)} {ingredient.unit}{" "}
                     per serving
+                    {ingredient.stockUnit && ingredient.unit !== ingredient.stockUnit && (() => {
+                      const conversion = convertQuantity(getQuantityPerServing(recipe, ingredient), ingredient.unit, ingredient.stockUnit, ingredient.conversionRules || []);
+                      return conversion.supported
+                        ? <span className="text-[#85858F]"> (≈ {formatMeasurementQuantity(conversion.quantity)} {ingredient.stockUnit})</span>
+                        : <span className="text-amber-300"> (conversion unavailable)</span>;
+                    })()}
                   </li>
                 ))}
               </ul>
@@ -617,7 +652,7 @@ function RecipesPage({ state }) {
                       ...current,
                       ingredients: [
                         ...current.ingredients,
-                        { ingredientId: "", quantity: "" },
+                        { ingredientId: "", quantity: "", unit: "" },
                       ],
                     }))
                   }
@@ -629,7 +664,7 @@ function RecipesPage({ state }) {
               {draft.ingredients.map((line, index) => (
                 <div
                   key={index}
-                  className="grid grid-cols-[minmax(0,1fr)_6rem_auto] items-end gap-2"
+                  className="grid grid-cols-[14rem_9rem_8rem_auto] items-end gap-2"
                 >
                   <label className="min-w-0 text-[11px] font-bold text-[#A1A1AA]">
                     Ingredient
@@ -652,6 +687,30 @@ function RecipesPage({ state }) {
                         </option>
                       ))}
                     </select>
+                  </label>
+                  <label className="text-[11px] font-bold text-[#A1A1AA]">
+                    Recipe unit
+                    <select
+                      value={line.unit || ingredientById.get(line.ingredientId)?.unit || ""}
+                      onChange={(event) => updateIngredientLine(index, "unit", event.target.value)}
+                      className={inputClass}
+                      required
+                    >
+                      <option value="">Select unit</option>
+                      {getRecipeMeasurementUnitOptions(
+                        ingredientById.get(line.ingredientId)?.unit,
+                        ingredientById.get(line.ingredientId)?.conversionRules,
+                        line.unit,
+                      ).map((unit) => (
+                        <option key={unit.code} value={unit.code}>{unit.label}</option>
+                      ))}
+                    </select>
+                    {ingredientById.get(line.ingredientId) && line.unit && line.unit !== ingredientById.get(line.ingredientId).unit && (() => {
+                      const conversion = convertQuantity(Number(line.quantity), line.unit, ingredientById.get(line.ingredientId).unit, ingredientById.get(line.ingredientId).conversionRules || []);
+                      return conversion.supported
+                        ? <span className="mt-1 block text-[10px] text-emerald-300">≈ {formatMeasurementQuantity(conversion.quantity)} {ingredientById.get(line.ingredientId).unit} in stock</span>
+                        : <span className="mt-1 block text-[10px] text-amber-300">{conversion.reason}</span>;
+                    })()}
                   </label>
                   <label className="text-[11px] font-bold text-[#A1A1AA]">
                     Quantity per serving

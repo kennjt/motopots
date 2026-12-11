@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getVariantPricing, makeCatalogCartItem, normalizeCatalog } from "./catalogService";
+import { getVariantPricing, makeCatalogCartItem, normalizeCatalog, PROMOTIONS_ENABLED } from "./catalogService";
 
 const itemId = "20000000-0000-4000-8000-000000000001";
 const variantId = "21000000-0000-4000-8000-000000000001";
@@ -13,6 +13,12 @@ function rows(promoPrice = null) {
 }
 
 describe("promotional catalog pricing", () => {
+  it("keeps promotions disabled by default", () => {
+    expect(PROMOTIONS_ENABLED).toBe(false);
+    expect(normalizeCatalog(rows(80)).items[0]).toMatchObject({ isPromo: false });
+    expect(normalizeCatalog(rows(80)).items[0].variants[0]).toMatchObject({ price: 100, promoPrice: null });
+  });
+
   it("keeps the promo column in the catalog row shape while the feature is disabled", () => {
     const catalog = normalizeCatalog(rows(80), { promotionsEnabled: false });
     expect(catalog.items[0].variants[0]).toHaveProperty("promo_price", 80);

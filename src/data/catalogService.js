@@ -14,7 +14,7 @@ import { supabase } from "../utils/supabase";
 
 const CATEGORY_FIELDS =
   "category_id, category_name, description, sort_order";
-export const PROMOTIONS_ENABLED = true;
+export const PROMOTIONS_ENABLED = false;
 const MENU_ITEM_FIELDS =
   "item_id, category_id, item_name, description, photo, prep_time, is_available";
 const VARIANT_FIELDS =
