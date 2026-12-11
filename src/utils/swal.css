@@ -1,49 +1,50 @@
-
 /* =========================================
-   STANDARD SWEETALERT MODAL - NEW DESIGN
+   STANDARD SWEETALERT MODAL (unchanged)
 ========================================= */
 
 .motopots-swal-popup:not(.swal2-toast) {
   width: min(25rem, calc(100vw - 2rem));
   padding: 1.25rem 1.25rem 1.5rem;
-  background: rgba(20, 19, 24, 0.96) !important;
+  /* glass morphism: translucent gradient surface + frosted blur */
+  background:
+    radial-gradient(90% 70% at 0% 0%, rgba(230, 57, 70, 0.16) 0%, transparent 60%),
+    rgba(20, 19, 24, 0.72) !important;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 1rem;
   box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
 }
 
-/* Icon badge */
+/* Frost the page behind the modal so the glass reads clearly */
+.swal2-container:has(.motopots-swal-popup:not(.swal2-toast)) {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  background: rgba(5, 5, 8, 0.45) !important;
+}
+
 .motopots-swal-popup:not(.swal2-toast) .swal2-icon {
   width: 3rem;
   height: 3rem;
   margin: 0 auto 0.875rem;
   border: none;
   border-radius: 50%;
-  background: rgba(230, 57, 70, 0.12);
+  background: rgba(230, 57, 70, 0.14);
   font-size: 1.4rem;
 }
 
-/* Warning icon */
-.motopots-swal-popup:not(.swal2-toast) .swal2-icon.swal2-warning {
-  color: #ff4655;
-}
+.motopots-swal-popup:not(.swal2-toast) .swal2-icon.swal2-warning { color: #ff4655; }
 
-/* Error icon */
 .motopots-swal-popup:not(.swal2-toast) .swal2-icon.swal2-error {
   border-color: rgba(255, 70, 85, 0.4);
   color: #ff4655;
 }
 
-/* Success icon */
 .motopots-swal-popup:not(.swal2-toast) .swal2-icon.swal2-success {
   border-color: #45b878;
   color: #45b878;
 }
 
-
-/* Title - matches text-xl sm:text-2xl */
 .motopots-swal-popup:not(.swal2-toast) .motopots-swal-title {
   margin: 0;
   padding: 0;
@@ -56,7 +57,6 @@
   text-align: center;
 }
 
-/* Description - matches text-sm leading-6 */
 .motopots-swal-popup:not(.swal2-toast) .motopots-swal-content {
   margin: 0.5rem 0 0;
   padding: 0;
@@ -68,24 +68,10 @@
   text-align: center;
 }
 
-/* Buttons - matches text-sm font-bold */
-.motopots-swal-popup:not(.swal2-toast)
-.motopots-swal-confirm,
-.motopots-swal-popup:not(.swal2-toast)
-.motopots-swal-cancel {
-  font-family: 'Poppins', sans-serif;
-  font-size: 0.875rem;
-  font-weight: 700;
-}
-
-/* Desktop title - matches sm:text-2xl */
 @media (min-width: 640px) {
-  .motopots-swal-popup:not(.swal2-toast) .motopots-swal-title {
-    font-size: 1.5rem;
-  }
+  .motopots-swal-popup:not(.swal2-toast) .motopots-swal-title { font-size: 1.5rem; }
 }
 
-/* Close button */
 .motopots-swal-popup:not(.swal2-toast) .swal2-close {
   position: absolute;
   top: 0.75rem;
@@ -93,15 +79,12 @@
   width: 2.25rem;
   height: 2.25rem;
   color: #a1a1aa;
-  font-size: 1.25rem;
-  font-weight: 400;
+  font-size: 1.75rem;
+  font-weight: 300;
 }
 
-.motopots-swal-popup:not(.swal2-toast) .swal2-close:hover {
-  color: #f5f5f5;
-}
+.motopots-swal-popup:not(.swal2-toast) .swal2-close:hover { color: #f5f5f5; }
 
-/* Action buttons container */
 .motopots-swal-popup:not(.swal2-toast) .swal2-actions {
   display: flex;
   gap: 0.75rem;
@@ -109,11 +92,8 @@
   margin: 1.5rem 0 0;
 }
 
-/* Shared button dimensions */
-.motopots-swal-popup:not(.swal2-toast)
-  .motopots-swal-confirm,
-.motopots-swal-popup:not(.swal2-toast)
-  .motopots-swal-cancel {
+.motopots-swal-popup:not(.swal2-toast) .motopots-swal-confirm,
+.motopots-swal-popup:not(.swal2-toast) .motopots-swal-cancel {
   flex: 1;
   min-width: 0;
   min-height: 2.75rem;
@@ -126,66 +106,34 @@
   transition: background 160ms ease, transform 160ms ease;
 }
 
-/* Confirm button */
-.motopots-swal-popup:not(.swal2-toast)
-  .motopots-swal-confirm {
+.motopots-swal-popup:not(.swal2-toast) .motopots-swal-confirm {
   background: #ff4655;
   color: #fff;
 }
+.motopots-swal-popup:not(.swal2-toast) .motopots-swal-confirm:hover { background: #e63946; }
 
-.motopots-swal-popup:not(.swal2-toast)
-  .motopots-swal-confirm:hover {
-  background: #e63946;
-}
-
-/* Cancel button */
-.motopots-swal-popup:not(.swal2-toast)
-  .motopots-swal-cancel {
+.motopots-swal-popup:not(.swal2-toast) .motopots-swal-cancel {
   background: #1c1d23;
   border: 1px solid rgba(255, 255, 255, 0.08);
   color: #d4d4d8;
 }
+.motopots-swal-popup:not(.swal2-toast) .motopots-swal-cancel:hover { background: #292a32; }
 
-.motopots-swal-popup:not(.swal2-toast)
-  .motopots-swal-cancel:hover {
-  background: #292a32;
-}
-
-/* Mobile adjustments */
 @media (max-width: 640px) {
   .motopots-swal-popup:not(.swal2-toast) {
     width: calc(100vw - 2rem);
     padding: 1.25rem 1rem 1.5rem;
-    border-radius: 1rem;
   }
-
-  .motopots-swal-popup:not(.swal2-toast)
-    .motopots-swal-title {
-    font-size: 1.25rem;
-  }
-
-  .motopots-swal-popup:not(.swal2-toast)
-    .motopots-swal-content {
-    font-size: 0.875rem;
-  }
-
-  .motopots-swal-popup:not(.swal2-toast)
-    .swal2-actions {
-    gap: 0.5rem;
-  }
-
-  .motopots-swal-popup:not(.swal2-toast)
-    .motopots-swal-confirm,
-  .motopots-swal-popup:not(.swal2-toast)
-    .motopots-swal-cancel {
+  .motopots-swal-popup:not(.swal2-toast) .motopots-swal-title { font-size: 1.25rem; }
+  .motopots-swal-popup:not(.swal2-toast) .motopots-swal-content { font-size: 0.875rem; }
+  .motopots-swal-popup:not(.swal2-toast) .swal2-actions { gap: 0.5rem; }
+  .motopots-swal-popup:not(.swal2-toast) .motopots-swal-confirm,
+  .motopots-swal-popup:not(.swal2-toast) .motopots-swal-cancel {
     min-height: 2.75rem;
     padding: 0.65rem 0.5rem;
-    font-size: 0.875rem;
   }
 }
 
-
-/* Fix warning icon proportions */
 .motopots-swal-popup:not(.swal2-toast) .swal2-icon.swal2-warning {
   width: 3.5rem !important;
   height: 3.5rem !important;
@@ -194,15 +142,13 @@
   margin: 0 auto 1rem !important;
   border: none !important;
   border-radius: 50%;
-  background: rgba(230, 57, 70, 0.12) !important;
+  background: rgba(230, 57, 70, 0.14) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
 }
 
-/* Actual exclamation mark size */
-.motopots-swal-popup:not(.swal2-toast)
-.swal2-icon.swal2-warning .swal2-icon-content {
+.motopots-swal-popup:not(.swal2-toast) .swal2-icon.swal2-warning .swal2-icon-content {
   display: flex !important;
   align-items: center;
   justify-content: center;
@@ -211,3 +157,204 @@
   font-weight: 500 !important;
   color: #ff4655 !important;
 }
+
+
+/* =========================================
+   MOTOPOTS TOAST - ALERT BANNER LAYOUT
+   [icon] Title                      [x]
+          Description
+   Light tinted bg + accent left border
+========================================= */
+
+/* Container */
+.motopots-swal-popup.swal2-toast {
+  --toast-accent: #45b878;
+  --toast-tint: rgba(69, 184, 120, 0.14);
+
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr) auto !important;
+  grid-template-areas:
+    "icon title close"
+    "icon html  close" !important;
+  column-gap: 0.75rem !important;
+  row-gap: 0.1rem !important;
+  align-items: center !important;
+
+  box-sizing: border-box !important;
+  width: min(26rem, calc(100vw - 2rem)) !important;
+  padding: 0.75rem 0.75rem 0.75rem 1rem !important;
+
+  /* dark glass surface, same as the modal, with a soft accent tint on the left */
+  background:
+    linear-gradient(90deg, var(--toast-tint), transparent 55%),
+    rgba(20, 19, 24, 0.96) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-left: 4px solid var(--toast-accent) !important;
+  border-radius: 0.75rem !important;
+  box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.45) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  overflow: hidden !important;
+}
+
+/* Status colors (same palette as the modals) */
+.motopots-swal-popup.swal2-toast:has(.swal2-success) {
+  --toast-accent: #45b878;
+  --toast-tint: rgba(69, 184, 120, 0.14);
+}
+
+.motopots-swal-popup.swal2-toast:has(.swal2-info),
+.motopots-swal-popup.swal2-toast:has(.swal2-warning) {
+  --toast-accent: #e9a23b;
+  --toast-tint: rgba(233, 162, 59, 0.14);
+}
+
+.motopots-swal-popup.swal2-toast:has(.swal2-error) {
+  --toast-accent: #ff4655;
+  --toast-tint: rgba(255, 70, 85, 0.14);
+}
+
+/* ---------- Shared icon base ---------- */
+.motopots-swal-popup.swal2-toast .swal2-icon {
+  grid-area: icon !important;
+  position: relative !important;
+  inset: auto !important;
+
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  align-self: center !important;
+  justify-self: center !important;
+
+  box-sizing: border-box !important;
+  width: 1.5rem !important;
+  height: 1.5rem !important;
+  min-width: 1.5rem !important;
+  min-height: 1.5rem !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  transform: none !important;
+  overflow: visible !important;
+}
+
+/* Hide every native SweetAlert icon graphic; we draw our own */
+.motopots-swal-popup.swal2-toast .swal2-icon::before { content: none !important; display: none !important; }
+.motopots-swal-popup.swal2-toast .swal2-icon > * { display: none !important; }
+
+.motopots-swal-popup.swal2-toast .swal2-icon::after {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  position: absolute !important;
+  inset: 0 !important;
+  color: #fff !important;
+  font-family: Arial, sans-serif !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+}
+
+/* Success: green circle + check */
+.motopots-swal-popup.swal2-toast .swal2-icon.swal2-success {
+  border-radius: 50% !important;
+  background: #45b878 !important;
+}
+.motopots-swal-popup.swal2-toast .swal2-icon.swal2-success::after {
+  content: "✓" !important;
+  font-size: 0.9rem !important;
+}
+
+/* Info / warning: amber circle + "!" */
+.motopots-swal-popup.swal2-toast .swal2-icon.swal2-info,
+.motopots-swal-popup.swal2-toast .swal2-icon.swal2-warning {
+  border-radius: 50% !important;
+  background: #e9a23b !important;
+}
+.motopots-swal-popup.swal2-toast .swal2-icon.swal2-info::after,
+.motopots-swal-popup.swal2-toast .swal2-icon.swal2-warning::after {
+  content: "!" !important;
+  font-size: 0.9rem !important;
+}
+
+/* Error: red triangle + "!" */
+.motopots-swal-popup.swal2-toast .swal2-icon.swal2-error {
+  background: #ff4655 !important;
+  border-radius: 0 !important;
+  clip-path: polygon(50% 6%, 98% 92%, 2% 92%);
+}
+.motopots-swal-popup.swal2-toast .swal2-icon.swal2-error::after {
+  content: "!" !important;
+  font-size: 0.8rem !important;
+  top: 0.2rem !important;
+}
+
+/* ---------- Title ---------- */
+.motopots-swal-popup.swal2-toast .swal2-title {
+  grid-area: title !important;
+  align-self: end !important;
+  justify-self: start !important;
+
+  margin: 0 !important;
+  padding: 0 !important;
+
+  color: #f5f5f5 !important;
+  font-family: 'Poppins', sans-serif !important;
+  font-size: 0.8rem !important;
+  font-weight: 700 !important;
+  line-height: 1.2rem !important;
+  text-align: left !important;
+}
+
+/* Center the title vertically when there is no description */
+.motopots-swal-popup.swal2-toast:not(:has(.swal2-html-container:not(:empty))) .swal2-title {
+  grid-row: 1 / 3 !important;
+  align-self: center !important;
+}
+
+/* ---------- Description ---------- */
+.motopots-swal-popup.swal2-toast .swal2-html-container {
+  grid-area: html !important;
+  align-self: start !important;
+  justify-self: start !important;
+
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+
+  color: #a1a1aa !important;
+  font-family: 'Poppins', sans-serif !important;
+  font-size: 0.75rem !important;
+  line-height: 1.1rem !important;
+  text-align: left !important;
+  overflow-wrap: anywhere !important;
+}
+
+/* ---------- Close button ---------- */
+.motopots-swal-popup.swal2-toast .swal2-close {
+  grid-area: close !important;
+  position: static !important;
+
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  align-self: center !important;
+  justify-self: end !important;
+
+  width: 1.5rem !important;
+  height: 1.5rem !important;
+  margin: 0 !important;
+  padding: 0 0 0.12rem !important;
+
+  color: #a1a1aa !important;
+  font-size: 1.25rem !important;
+  line-height: 1 !important;
+  transform: none !important;
+  transition: color 160ms ease;
+}
+.motopots-swal-popup.swal2-toast .swal2-close:hover {
+  background: transparent !important;
+  color: #f5f5f5 !important;
+}
+
+/* Hide timer progress */
+.motopots-swal-popup.swal2-toast .swal2-timer-progress-bar { display: none !important; }

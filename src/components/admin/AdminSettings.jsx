@@ -1695,7 +1695,7 @@ export default function AdminSettings({
 
   if (loading) {
     return (
-      <div className="admin-page-shell space-y-4">
+      <div className="admin-page-shell admin-page-stack">
         <Skeleton className="h-8 w-40" />
         <Skeleton className="h-14 w-full rounded-2xl" />
         <Skeleton className="h-72 w-full rounded-2xl" />
@@ -1705,19 +1705,8 @@ export default function AdminSettings({
 
   return (
     <main className="admin-page-shell admin-page-stack text-white">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#FF727D]">
-            Store administration
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-white sm:text-3xl">
-            Settings
-          </h1>
-          <p className={`mt-2 ${mutedTextClass}`}>
-            Manage operating hours, store availability, and employee schedules.
-          </p>
-        </div>
-        {!embedded && (
+      {!embedded && (
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex gap-2">
             <Link
               to="/staff"
@@ -1733,15 +1722,15 @@ export default function AdminSettings({
               Logout
             </button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       <div
-        className="flex gap-2 overflow-x-auto border-b border-white/[0.08] pb-3"
+        className="flex flex-nowrap items-center gap-2 overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#141419] p-2"
         role="tablist"
         aria-label="Settings sections"
       >
-        {visibleTabs.map(({ id, label, icon: Icon }) => (
+        {visibleTabs.map(({ id, label }) => (
           <button
             key={id}
             type="button"
@@ -1752,9 +1741,12 @@ export default function AdminSettings({
               if (embedded && location.pathname !== tabRoutes[id])
                 navigate(tabRoutes[id]);
             }}
-            className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-4 text-sm font-semibold transition ${selectedTab === id ? "bg-[#E63946]/10 text-[#FF929A]" : "text-[#A1A1AA] hover:bg-white/[0.04] hover:text-white"}`}
+            className={`inline-flex min-h-10 shrink-0 items-center rounded-xl px-4 text-sm font-bold transition ${
+              selectedTab === id
+                ? "bg-[#E63946] text-white"
+                : "text-[#A1A1AA] hover:text-white"
+            }`}
           >
-            <Icon className="h-4 w-4" />
             {label}
           </button>
         ))}
