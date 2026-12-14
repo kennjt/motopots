@@ -27,6 +27,8 @@ import {
 import { hasReusableOrderSubmissionProof } from "../../data/orderSubmissionService";
 import { useCustomerAuth } from "../../auth/customerAuthContext";
 
+import gcashQR from "../../assets/GcashQR.png";
+
 const emptyCustomer = { name: "", phone: "", email: "" };
 const PAYMENT_PROOF_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const isDeliveryAddress = isSupportedDeliveryAddress;
@@ -551,16 +553,13 @@ function Checkout({
                     <p className="mt-1">Submit your order first. Staff will review your address and confirm the delivery fee. GCash reference details and proof can be submitted from My Orders after the final total is ready.</p>
                   </div>
                 ) : (
-                <div className="rounded-lg border border-dashed border-[#E63946]/50 p-3 text-sm text-[#A1A1AA]">
-                  <p className="font-bold text-[#F5F5F5]">
-                    GCash details pending setup
-                  </p>
-                  <p className="mt-1">
-                    The restaurant&apos;s registered GCash name, number, and QR
-                    code will appear here once configured. Do not send payment
-                    to unverified accounts.
-                  </p>
-                  <p className="font-heading mt-2 font-bold text-[#E63946]">
+                <div className="flex flex-col items-center rounded-lg border border-dashed border-[#E63946]/50 p-3">
+                  <img
+                    src={gcashQR}
+                    alt="Restaurant GCash QR code"
+                    className="w-full max-w-xs rounded-lg object-contain"
+                  />
+                  <p className="font-heading mt-3 font-bold text-[#E63946]">
                     Exact amount: {formatMoney(subtotal)}
                   </p>
                 </div>

@@ -930,9 +930,15 @@ function CustomerDashboard() {
                       </span>
                     </h1>
                     <p className="mb-3 mt-3 max-w-[780px] text-lg leading-[1.55] text-[#A1A1AA]">
-                      Enjoy Bacolod Chicken Inasal, freshly made Takoyaki, and
-                      sweet Halo-Halo. Browse our menu and place your order
-                      online for pickup.
+                      Motopot's Food House is dedicated to serving delicious,
+                  affordable, and freshly prepared meals that bring people
+                  together. From our signature takoyaki and crispy flavored
+                  fries to a variety of satisfying snacks and meals, we take
+                  pride in using quality ingredients and delivering great taste
+                  in every order. Whether you're dining in, taking out, or
+                  ordering online, we're committed to providing excellent food
+                  and friendly service that keeps our customers coming back for
+                  more.
                     </p>
                   </div>
                   <div className="min-w-0 lg:col-span-5">

@@ -13,7 +13,7 @@ export default function CustomerCartPage({
   onCheckout,
 }) {
   return (
-    <section className="mx-auto max-w-3xl pb-6">
+    <section className="mx-auto w-full max-w-3xl px-4 pb-6 sm:px-6">
       <Link to="/customer/menu" className="mb-4 inline-flex min-h-10 items-center gap-2 text-sm font-bold text-[#A1A1AA] no-underline transition hover:text-white">
         <ArrowLeft aria-hidden="true" className="h-4 w-4" />
         Back to menu

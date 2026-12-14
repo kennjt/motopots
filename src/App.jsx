@@ -18,7 +18,8 @@ import ProfileSettings from "./components/customer/profile";
 import MyOrder from "./components/orders/MyOrder";
 import AccountCreation from "./components/auth/AccountCreation";
 
-import homeHeroImage from "./assets/home-heroimg.png";
+import homeHeroImage from "./assets/hero-img.png";
+import heroFoodImage from "./assets/hero-img2.png";
 import { ImageWithSkeleton } from "./components/common/Skeleton";
 import Reveal from "./components/common/Reveal";
 import "./App.css";
@@ -103,18 +104,29 @@ function HomePage() {
               delay={180}
               scale
             >
-              <div className="w-full max-w-[1000px] lg:w-[90%] lg:max-w-none lg:-translate-y-1">
-                <ImageWithSkeleton
-                  src={homeHeroImage}
-                  alt="Motopot's Food House: Bacolod Chicken Inasal, Takoyaki and Halo-Halo"
-                  className="block h-auto w-full object-contain drop-shadow-[0_1.5rem_1.75rem_rgba(0,0,0,0.42)] [mask-image:linear-gradient(to_bottom,black_82%,transparent_100%)] [-webkit-mask-image:linear-gradient(to_bottom,black_82%,transparent_100%)]"
-                />
-              </div>
+            <div className="relative w-full max-w-[1000px] lg:w-[90%] lg:max-w-none lg:-translate-y-12">
+            {/* Background only: dimmed and enlarged */}
+            <div className="pointer-events-none opacity-20 lg:origin-right lg:scale-[1.35]">
+              <ImageWithSkeleton
+                src={homeHeroImage}
+                alt="Motopot's Food House stall at night"
+                className="block h-auto w-full object-contain [mask-image:linear-gradient(to_right,transparent,black_30%),linear-gradient(to_bottom,transparent,black_40%,black_75%,transparent)] [mask-composite:intersect]"
+              />
+            </div>
+            {/* background div is closed here */}
+
+            {/* Foreground: food plates, full brightness */}
+            <img
+              src={heroFoodImage}
+              alt="Bacolod Chicken Inasal, Takoyaki and Halo-Halo sweets on wooden plates"
+              className="pointer-events-none absolute left-1/2 top-[58%] w-[100%] max-w-none -translate-x-1/2 -translate-y-1/2 drop-shadow-[0_1.5rem_1.5rem_rgba(0,0,0,0.6)]"
+            />
+          </div>
             </Reveal>
           </div>
         </div>
       </section>
-
+      
       <main>
         <section id="menu" className="relative z-5 min-h-screen w-full py-3">
           <div className="mx-auto w-full max-w-8xl px-4 sm:px-6 lg:px-4 text-center">
